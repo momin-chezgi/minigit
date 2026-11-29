@@ -7,7 +7,6 @@
 #include <limits>
 #include <stdexcept>
 #include <type_traits>
-#include <vector>
 
 // Sorts integral values by counting how often each value appears.
 // Requires random-access iterators and a range of values small enough to count.
@@ -41,9 +40,12 @@ void counting_sort(RandomIt first, RandomIt last) {
             throw std::length_error("counting_sort value range is too large");
         }
     }
-    // Stop if the distance cannot fit in a vector's index range.
+    // Stop if the distance cannot fit in an array's index range.
     const std::size_t range = static_cast<std::size_t>(range_minus_one) + 1;
-    std::vector<std::size_t> counts(range, 0);
+    std::size_t* counts = new std::size_t[range];
+    for (std::size_t i = 0; i < range; ++i) {
+        counts[i] = 0;
+    }
     for (std::size_t i = 0; i < n; ++i) {
         const auto offset = static_cast<Unsigned>(first[i]) -
                             static_cast<Unsigned>(minimum);
@@ -59,6 +61,7 @@ void counting_sort(RandomIt first, RandomIt last) {
             --counts[offset];
         }
     }
+    delete[] counts;
 }
 
 template <typename T>

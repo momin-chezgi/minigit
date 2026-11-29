@@ -6,7 +6,6 @@
 #include <iterator>
 #include <limits>
 #include <type_traits>
-#include <vector>
 
 // Sorts integers one byte at a time, starting with the least significant byte.
 // Requires random-access iterators.
@@ -28,7 +27,7 @@ void radix_sort(RandomIt first, RandomIt last) {
     // Flipping the sign bit makes signed integer keys sort in numeric order.
     constexpr Unsigned sign_mask = std::is_signed_v<T>
         ? (Unsigned{1} << (bit_count - 1)) : Unsigned{0};
-    std::vector<T> buffer(n);
+    T* buffer = new T[n];
 
     for (unsigned byte = 0; byte < byte_count; ++byte) {
         // Count the current byte for every value.
@@ -57,6 +56,7 @@ void radix_sort(RandomIt first, RandomIt last) {
             first[i] = buffer[i];
         }
     }
+    delete[] buffer;
 }
 
 template <typename T>

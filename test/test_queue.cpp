@@ -78,6 +78,44 @@ void test_queue_supports_other_types() {
     expect(queue.front() == 2.5, "queue should continue to work after dequeue");
 }
 
+void test_dequeue_returns_value_and_queue_supports_copy_move_iteration() {
+    Queue<int> original;
+    original.enqueue(10);
+    original.enqueue(20);
+    original.enqueue(30);
+
+    expect(original.dequeue() == 10, "dequeue() should return the removed front value");
+    expect(original.front() == 20, "dequeue() should leave the next value at the front");
+
+    Queue<int> copy(original);
+    copy.front() = 200;
+    expect(original.front() == 20, "copy should not share values with the original");
+    expect(copy.front() == 200, "copy should be independently mutable");
+
+    copy.dequeue_all();
+    copy.enqueue(40);
+    copy = original;
+    expect(copy.front() == 20, "copy assignment should replace queue contents");
+
+    Queue<int> moved(std::move(copy));
+    expect(moved.front() == 20, "move constructor should preserve the front value");
+    expect(copy.is_empty(), "moved-from queue should be empty");
+
+    int sum = 0;
+    for (int value : moved) {
+        sum += value;
+    }
+    expect(sum == 50, "queue iterator should traverse from front to rear");
+
+    const Queue<int>& constMoved = moved;
+    int traversed = 0;
+    for (const int& value : constMoved) {
+        (void)value;
+        ++traversed;
+    }
+    expect(traversed == 2, "const queue iterator should traverse every element");
+}
+
 } // namespace
 
 int main() {
@@ -86,6 +124,7 @@ int main() {
         test_fifo_enqueue_and_dequeue();
         test_dequeue_all_clears_queue();
         test_queue_supports_other_types();
+        test_dequeue_returns_value_and_queue_supports_copy_move_iteration();
         std::cout << "All Queue tests are passed." << std::endl;
         return 0;
     } catch (const std::exception& ex) {

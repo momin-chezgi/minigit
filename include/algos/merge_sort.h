@@ -3,7 +3,6 @@
 
 #include <cstddef>
 #include <iterator>
-#include <vector>
 
 namespace merge_sort_detail {
 template <typename RandomIt, typename T>
@@ -44,8 +43,9 @@ void merge_sort(RandomIt first, RandomIt last) {
         return;
     }
 
-    std::vector<T> buffer(n);
-    merge_sort_detail::sort(first, buffer.data(), 0, n);
+    T* buffer = new T[n];
+    merge_sort_detail::sort(first, buffer, 0, n);
+    delete[] buffer;
 }
 
 template <typename T>

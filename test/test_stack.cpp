@@ -71,6 +71,50 @@ void test_stack_supports_other_types() {
     expect(stack.top() == 1.5, "stack should continue to work after popping");
 }
 
+void test_pop_returns_the_removed_value() {
+    Stack<int> stack;
+    stack.push(10);
+    stack.push(20);
+
+    expect(stack.pop() == 20, "pop() should return the removed top value");
+    expect(stack.top() == 10, "pop() should leave the next value at the top");
+}
+
+void test_stack_copy_move_and_iteration() {
+    Stack<int> original;
+    original.push(10);
+    original.push(20);
+    original.push(30);
+
+    Stack<int> copy(original);
+    copy.top() = 200;
+    expect(original.top() == 30, "copy should not share values with the original");
+    expect(copy.top() == 200, "copy should be independently mutable");
+
+    copy.popAll();
+    copy.push(40);
+    copy = original;
+    expect(copy.top() == 30, "copy assignment should replace stack contents");
+
+    Stack<int> moved(std::move(copy));
+    expect(moved.top() == 30, "move constructor should preserve the top value");
+    expect(copy.is_empty(), "moved-from stack should be empty");
+
+    int product = 1;
+    for (int value : moved) {
+        product *= value;
+    }
+    expect(product == 6000, "stack iterator should traverse from top to bottom");
+
+    const Stack<int>& constMoved = moved;
+    int traversed = 0;
+    for (const int& value : constMoved) {
+        (void)value;
+        ++traversed;
+    }
+    expect(traversed == 3, "const stack iterator should traverse every element");
+}
+
 }  // namespace
 
 int main() {
@@ -79,6 +123,8 @@ int main() {
         test_lifo_push_and_pop();
         test_pop_all_clears_stack();
         test_stack_supports_other_types();
+        test_pop_returns_the_removed_value();
+        test_stack_copy_move_and_iteration();
         std::cout << "All Stack tests passed." << std::endl;
         return 0;
     } catch (const std::exception& ex) {

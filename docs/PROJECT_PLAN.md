@@ -75,6 +75,6 @@ Windows intentionally overlap so the member with more available time can pull wo
 
 ---
 
-**Status:** 
-Member A agreed 
-Still member B acception
+**Status:**  
+Member A agreed  
+Member B agreed (Yasin Saeedi)

@@ -48,7 +48,7 @@ void test_clone_is_independent() {
     values[1] = 22;
     values[2] = 33;
 
-    std::unique_ptr<int[]> copy = values.clone();
+    Fehrest<int> copy = values.clone();
     copy[1] = 99;
 
     expect(values[1] == 22, "clone modification should not affect the original");

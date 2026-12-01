@@ -1,0 +1,132 @@
+#pragma once
+
+#include <chrono>
+#include <cstddef>
+#include <functional>
+#include <memory>
+#include <string>
+
+namespace minigit {
+
+/** @brief Stable identifier for a commit; it is not a memory address. */
+using CommitId = std::string;
+
+/** @brief Stable identifier for a branch, represented by its name. */
+using BranchName = std::string;
+
+/** @brief Metadata for one file recorded in a commit snapshot. */
+struct FileRecord {
+    /** @brief Repository-relative path. */
+    std::string path;
+    /** @brief File size measured in bytes. */
+    std::size_t size_bytes = 0;
+    /** @brief Checksum representation selected by the implementation. */
+    std::string checksum;
+};
+
+/** @brief Immutable value view of a commit and its parent relationship. */
+struct CommitInfo {
+    /** @brief Stable commit identifier. */
+    CommitId id;
+    /** @brief User-provided commit message. */
+    std::string message;
+    /** @brief Commit creation time. */
+    std::chrono::system_clock::time_point timestamp;
+    /** @brief Parent commit ID, empty for the first commit. */
+    CommitId parent_id;
+};
+
+/** @brief Branch value holding a name and stable tip identifier. */
+struct BranchInfo {
+    /** @brief Branch name. */
+    BranchName name;
+    /** @brief Tip commit ID, empty for a branch without commits. */
+    CommitId tip_id;
+};
+
+/** @brief Read-only range of file records, without a container dependency. */
+class FileRecordRange {
+public:
+    /** @brief Callback used to visit a file record. */
+    using Visitor = std::function<void(const FileRecord&)>;
+
+    /** @brief Destroy the range interface. */
+    virtual ~FileRecordRange() = default;
+
+    /** @brief Visit every record once in the range's defined order. */
+    virtual void for_each(const Visitor& visitor) const = 0;
+};
+
+/** @brief Owning linear commit history with parent traversal. */
+class CommitHistory {
+public:
+    /** @brief Construct an empty history. */
+    CommitHistory();
+    /** @brief Destroy this history and its owned records. */
+    ~CommitHistory();
+    /** @brief Copy a history and its records. */
+    CommitHistory(const CommitHistory& other);
+    /** @brief Replace this history with a copy. */
+    CommitHistory& operator=(const CommitHistory& other);
+    /** @brief Transfer ownership of another history. */
+    CommitHistory(CommitHistory&& other) noexcept;
+    /** @brief Replace this history by transferring ownership. */
+    CommitHistory& operator=(CommitHistory&& other) noexcept;
+
+    /**
+     * @brief Append a commit as the new history head.
+     * @param message Non-empty commit message.
+     * @param files File records included in the commit.
+     * @param timestamp Commit time; defaults to the current system time.
+     * @return Stable ID assigned to the new commit.
+     * @throws std::invalid_argument If the message or any path is invalid.
+     * @throws std::runtime_error If an ID cannot be allocated.
+     * The new commit's parent is the previous head, or empty for the first commit.
+     */
+    CommitId append(
+        std::string message,
+        const FileRecordRange& files,
+        std::chrono::system_clock::time_point timestamp =
+            std::chrono::system_clock::now());
+
+    /** @brief Find a commit by ID; return null if it does not exist. */
+    std::unique_ptr<CommitInfo> find(const CommitId& id) const;
+    /** @brief Return the head commit, or null for an empty history. */
+    std::unique_ptr<CommitInfo> head() const;
+    /**
+     * @brief Visit a commit and its parents, newest to oldest.
+     * @param start_id Starting ID; empty means start at the history head.
+     * @param visitor Return false to stop traversal.
+     * @return False if a non-empty start ID is absent; true otherwise.
+     */
+    bool for_each_parent(
+        const CommitId& start_id,
+        const std::function<bool(const CommitInfo&)>& visitor) const;
+    /** @brief Return the number of commits. */
+    std::size_t size() const noexcept;
+    /** @brief Return whether the history has no commits. */
+    bool empty() const noexcept;
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
+
+/** @brief Branch value whose tip refers to an existing commit by ID. */
+class Branch {
+public:
+    /** @brief Construct a branch value; an empty tip denotes no commits. */
+    Branch(BranchName name, CommitId tip_id = {});
+    /** @brief Return the branch name. */
+    const BranchName& name() const noexcept;
+    /** @brief Return the tip ID, empty if the branch is unborn. */
+    const CommitId& tip_id() const noexcept;
+    /** @brief Set the tip ID; empty is allowed for an unborn branch. */
+    void set_tip(CommitId tip_id);
+
+private:
+    BranchName name_;
+    CommitId tip_id_;
+};
+
+} // namespace minigit

@@ -15,8 +15,8 @@
 namespace {
     const int testCount = 6;
     const int sortCount = 6;
-    Fehrest<int> testingFeh[testCount] = {
-        Fehrest<int>(1), Fehrest<int>(2), Fehrest<int>(5), Fehrest<int>(10), Fehrest<int>(100), Fehrest<int>(1000)
+    int* testcases[testCount] = {
+        new int[1]{1}, new int[2], new int[5], new int{10}, new int[100], new int[1000]
     };
     using SortFunction = void (*)(int*, std::size_t);
     SortFunction sort[sortCount] = {
@@ -47,12 +47,12 @@ namespace {
 int main() {
     try {
         for (std::size_t i = 0; i<testCount; ++i){
-            testingFeh[i].randomize();
+            testcases[i].randomize();
         }
 
         for (std::size_t i = 0; i < testCount; ++i){
             for (std::size_t j = 0; j < sortCount; ++j){
-                Fehrest<int> newFeh = testingFeh[i].clone();
+                Fehrest<int> newFeh = testcases[i].clone();
                 SortFunction sortingFunc = sort[j];
                 sortingFunc(newFeh.begin(), newFeh.size());
                 expect_sorted(newFeh.begin(), newFeh.size(), "each sorting algorithm should produce ascending output");

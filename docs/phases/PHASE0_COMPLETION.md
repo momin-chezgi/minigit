@@ -32,7 +32,7 @@ can proceed in parallel during later phases. Its planned work is documented in
 | Public headers compile | Done | `make header-check` compiles every public interface together; `make module-check` verifies every module translation unit. |
 | Minimal CMake or Makefile compiles the dispatcher skeleton | Done | `make minigit` compiles the empty dispatcher entry point and `make run` builds and runs the tests. |
 | Initial GitHub issues for Phases 1–3 exist | Done | Phase 1: [#7](https://github.com/momin-chezgi/minigit/issues/7), Phase 2: [#9](https://github.com/momin-chezgi/minigit/issues/9), Phase 3: [#8](https://github.com/momin-chezgi/minigit/issues/8). |
-| Architecture note is merged to `main` | Pending shared integration | The architecture checkpoint is on the member integration branch and needs review and merge by the team. |
+| Architecture note is merged to `main` | Pending merge | Pull request [#10](https://github.com/momin-chezgi/minigit/pull/10) contains the Phase 0 integration and awaits repository merge approval. |
 
 ## Review findings and scope
 

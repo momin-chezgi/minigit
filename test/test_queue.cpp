@@ -3,7 +3,7 @@
 
 #include <string>
 
-#include "../include/classes/queue.h"
+#include "staging/detail/queue.h"
 #include "common.h"
 
 namespace {

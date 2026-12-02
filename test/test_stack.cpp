@@ -1,7 +1,7 @@
 // To run this test:
 // g++ -std=c++23 test/test_stack.cpp -o /tmp/test_stack && /tmp/test_stack
 
-#include "../include/classes/stack.h"
+#include "stash/detail/stack.h"
 #include "common.h"
 
 namespace {
@@ -19,12 +19,16 @@ void test_is_empty_stack_behaves_correctly() {
     expect(threwTop, "top() on is_empty stack should throw");
 
     bool threwPop = false;
+    bool popMessageOK = false;
     try {
         stack.pop();
-    } catch (const std::runtime_error&) {
+    } catch (const std::runtime_error& e) {
         threwPop = true;
+        const std::string message = e.what();
+        popMessageOK = message.find("is empty") != std::string::npos;
     }
     expect(threwPop, "pop() on is_empty stack should throw");
+    expect(popMessageOK, "pop() should say the stack is empty");
 }
 
 void test_lifo_push_and_pop() {

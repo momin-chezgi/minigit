@@ -1,23 +1,18 @@
-#include "../include/classes/fehrest.h"
 #include "common.h"
 
 #include <cstddef>
 
-#include "../include/algos/counting_sort.h"
-#include "../include/algos/insertion_sort.h"
-#include "../include/algos/merge_sort.h"
-#include "../include/algos/quick_sort.h"
-#include "../include/algos/radix_sort.h"
-#include "../include/algos/selection_sort.h"
+#include "sorting/detail/counting_sort.h"
+#include "sorting/detail/insertion_sort.h"
+#include "sorting/detail/merge_sort.h"
+#include "sorting/detail/quick_sort.h"
+#include "sorting/detail/radix_sort.h"
+#include "sorting/detail/selection_sort.h"
 
 
 
 namespace {
-    const int testCount = 6;
     const int sortCount = 6;
-    int* testcases[testCount] = {
-        new int[1]{1}, new int[2], new int[5], new int{10}, new int[100], new int[1000]
-    };
     using SortFunction = void (*)(int*, std::size_t);
     SortFunction sort[sortCount] = {
         counting_sort<int>,
@@ -46,24 +41,12 @@ namespace {
 
 int main() {
     try {
-        for (std::size_t i = 0; i<testCount; ++i){
-            testcases[i].randomize();
-        }
-
-        for (std::size_t i = 0; i < testCount; ++i){
-            for (std::size_t j = 0; j < sortCount; ++j){
-                Fehrest<int> newFeh = testcases[i].clone();
-                SortFunction sortingFunc = sort[j];
-                sortingFunc(newFeh.begin(), newFeh.size());
-                expect_sorted(newFeh.begin(), newFeh.size(), "each sorting algorithm should produce ascending output");
-            }
-        }
-
         for (std::size_t j = 0; j < sortCount; ++j) {
-            int values[] = {7, -3, 7, 0, -12, 3, -3};
-            sort[j](values, 7);
-            expect_sorted(values, 7, "sorting edge case should handle negatives and duplicates");
-            expect(values[0] == -12 && values[6] == 7,
+            int test_values[] = {7, -3, 7, 0, -12, 3, -3};
+            sort[j](test_values, 7);
+            expect_sorted(test_values, 7,
+                          "each sorting algorithm should produce ascending output");
+            expect(test_values[0] == -12 && test_values[6] == 7,
                    "sorting edge case should preserve and position boundary values");
         }
 

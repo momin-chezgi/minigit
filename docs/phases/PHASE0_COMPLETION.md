@@ -29,10 +29,10 @@ can proceed in parallel during later phases. Its planned work is documented in
 |---|---|---|
 | Public interfaces for core modules are drafted | Done | Headers exist under `include/minigit/`. |
 | Architecture note covers boundaries, data structures, and source ownership | Done | See `docs/ARCHITECTURE.md`. |
-| Public headers compile | Not verified | No build system or public-header compile check is present in the repository. |
-| Minimal CMake or Makefile compiles the dispatcher skeleton | Not done | No build configuration is present. |
-| Initial GitHub issues for Phases 1–3 exist | Not verified | This checkout does not provide evidence of issue records. |
-| Architecture note is merged to `main` | Not done in this checkout | The reviewed tip is `momin`; `main` points to an earlier commit. |
+| Public headers compile | Done | `make header-check` compiles every public interface together; `make module-check` verifies every module translation unit. |
+| Minimal CMake or Makefile compiles the dispatcher skeleton | Done | `make minigit` compiles the empty dispatcher entry point and `make run` builds and runs the tests. |
+| Initial GitHub issues for Phases 1–3 exist | Done | Phase 1: [#7](https://github.com/momin-chezgi/minigit/issues/7), Phase 2: [#9](https://github.com/momin-chezgi/minigit/issues/9), Phase 3: [#8](https://github.com/momin-chezgi/minigit/issues/8). |
+| Architecture note is merged to `main` | Pending shared integration | The architecture checkpoint is on the member integration branch and needs review and merge by the team. |
 
 ## Review findings and scope
 

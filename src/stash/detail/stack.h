@@ -153,7 +153,7 @@ public:
 
     T pop() {
         if (is_empty()) {
-            throw std::runtime_error("Stack overflow: cannot pop from an empty stack");
+            throw std::runtime_error("Stack is empty: cannot pop from an empty stack");
         }
 
         Node* old = head;

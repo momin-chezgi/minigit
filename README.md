@@ -4,7 +4,7 @@ An educational project aimed at building a minimal Git-like version control syst
 ## Build and test
 
 Requirements:
-- C++23 compiler
+- C++17 compiler
 - GNU Make
 
 ```sh

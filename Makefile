@@ -1,5 +1,5 @@
 CXX      ?= g++
-CXXFLAGS ?= -std=c++23 -Wall -Wextra -Wpedantic -I. -Iinclude -Isrc -Itest
+CXXFLAGS ?= -std=c++17 -Wall -Wextra -Wpedantic -I. -Iinclude -Isrc -Itest
 STACK_INC  = src/stash/detail
 COMMON_INC = test
 RM        = del /F /Q

@@ -1,0 +1,41 @@
+CXX      ?= g++
+CXXFLAGS ?= -std=c++23 -Wall -Wextra -Wpedantic -I. -Iinclude -Isrc -Itest
+STACK_INC  = src/stash/detail
+COMMON_INC = test
+RM        = del /F /Q
+
+.PHONY: all test_stack test_queue test_sort header-check module-check run clean
+
+all: test_stack test_queue test_sort header-check module-check minigit
+
+test_stack: test/test_stack.cpp $(STACK_INC)/stack.h test/common.h
+	$(CXX) $(CXXFLAGS) -I$(STACK_INC) -I$(COMMON_INC) $< -o $@
+
+test_queue: test/test_queue.cpp test/common.h
+	$(CXX) $(CXXFLAGS) -I$(COMMON_INC) $< -o $@
+
+test_sort: test/test_sort.cpp test/common.h
+	$(CXX) $(CXXFLAGS) -I$(COMMON_INC) $< -o $@
+
+minigit: main.cpp
+	$(CXX) $(CXXFLAGS) main.cpp -o minigit
+
+header-check:
+	$(CXX) $(CXXFLAGS) -fsyntax-only test/public_headers_compile.cpp
+
+module-check:
+	$(CXX) $(CXXFLAGS) -fsyntax-only \
+		src/model/commit.cpp \
+		src/repository/repository.cpp \
+		src/staging/staging_area.cpp \
+		src/stash/stash_manager.cpp \
+		src/sorting/sorting_service.cpp \
+		src/cli/command_dispatcher.cpp
+
+run: all
+	./test_stack.exe
+	./test_queue.exe
+	./test_sort.exe
+
+clean:
+	$(RM) test_stack.exe test_queue.exe test_sort.exe minigit.exe 2>NUL || ver >NUL

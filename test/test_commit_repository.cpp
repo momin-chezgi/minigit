@@ -20,6 +20,19 @@ class EmptyFiles final : public FileRecordRange {
 public:
     void for_each(const Visitor&) const override {}
 };
+
+class TwoChanges final : public FileRecordRange {
+public:
+    TwoChanges(FileRecord first, FileRecord second)
+        : first_(std::move(first)), second_(std::move(second)) {}
+    void for_each(const Visitor& visitor) const override {
+        visitor(first_);
+        visitor(second_);
+    }
+private:
+    FileRecord first_;
+    FileRecord second_;
+};
 }
 
 int main() {
@@ -42,16 +55,59 @@ int main() {
     }));
     assert(seen == first);
     assert(!history.for_each_parent("missing", [](const CommitInfo&) { return true; }));
+    std::size_t inherited_files = 0;
+    assert(history.for_each_file(second, [&](const FileRecord& file) {
+        assert(file.path == "one.txt");
+        ++inherited_files;
+    }));
+    assert(inherited_files == 1);
+
+    TwoChanges feature_changes(
+        {"feature.txt", 5, "b"},
+        {"one.txt", 0, "", FileRecord::Change::remove});
+    const auto feature = history.append("feature", feature_changes, first, {},
+                                        "feature-commit");
+    const auto feature_info = history.find(feature);
+    assert(feature_info && feature_info->parent_id == first);
+    std::size_t snapshot_files = 0;
+    assert(history.for_each_file(feature, [&](const FileRecord& file) {
+        assert(file.path == "feature.txt");
+        assert(file.change == FileRecord::Change::upsert);
+        ++snapshot_files;
+    }));
+    assert(snapshot_files == 1);
+    CommitId feature_parent;
+    assert(history.for_each_parent(feature, [&](const CommitInfo& info) {
+        if (feature_parent.empty()) {
+            assert(info.id == feature);
+            feature_parent = info.parent_id;
+        } else {
+            assert(info.id == first);
+            return false;
+        }
+        return true;
+    }));
+    assert(feature_parent == first);
+
+    bool duplicate_id_rejected = false;
+    try { history.append("duplicate", empty_files, first, {}, feature); }
+    catch (const std::invalid_argument&) { duplicate_id_rejected = true; }
+    assert(duplicate_id_rejected);
+
+    bool empty_visitor_rejected = false;
+    try { history.for_each_parent({}, {}); }
+    catch (const std::invalid_argument&) { empty_visitor_rejected = true; }
+    assert(empty_visitor_rejected);
 
     CommitHistory copied(history);
     CommitHistory assigned;
     assigned = history;
-    assert(copied.size() == 2 && copied.head()->id == second);
+    assert(copied.size() == 3 && copied.head()->id == feature);
     assert(assigned.find(first)->id == first);
     CommitHistory moved(std::move(copied));
-    assert(moved.size() == 2 && copied.empty());
+    assert(moved.size() == 3 && copied.empty());
     assigned = std::move(moved);
-    assert(assigned.size() == 2 && moved.empty());
+    assert(assigned.size() == 3 && moved.empty());
 
     Repository repository(".");
     assert(repository.current_branch() == "main" && repository.current_tip().empty());
@@ -70,13 +126,44 @@ int main() {
     repository.create_branch("feature");
     repository.switch_branch("feature");
     assert(repository.current_branch() == "feature" && repository.current_tip() == commit);
-    repository.commit_staged("feature commit", empty_files);
+    const auto feature_tip = repository.commit_staged("feature commit", empty_files);
     assert(repository.current_tip() != commit);
+    std::size_t feature_history_count = 0;
+    repository.for_each_commit([&](const CommitInfo& info) {
+        if (feature_history_count == 0) assert(info.parent_id == commit);
+        ++feature_history_count;
+    });
+    assert(feature_history_count == 2);
     repository.switch_branch("main");
     assert(repository.current_tip() == commit);
+    OneFile main_change({"main.txt", 4, "main"});
+    const auto main_tip = repository.commit_staged("main follow-up", main_change);
+    assert(main_tip != feature_tip);
+    std::size_t main_history_count = 0;
+    repository.for_each_commit([&](const CommitInfo& info) {
+        if (main_history_count == 0) assert(info.parent_id == commit);
+        ++main_history_count;
+    });
+    assert(main_history_count == 2);
 
     bool rejected = false;
     try { history.append("", empty_files); }
     catch (const std::invalid_argument&) { rejected = true; }
     assert(rejected);
+
+    rejected = false;
+    try { repository.create_branch("feature/invalid"); }
+    catch (const std::invalid_argument&) { rejected = true; }
+    assert(rejected);
+
+    const auto tip_before_checkout = repository.current_tip();
+    bool checkout_unavailable = false;
+    try { repository.checkout(main_tip); }
+    catch (const std::logic_error&) { checkout_unavailable = true; }
+    assert(checkout_unavailable && repository.current_tip() == tip_before_checkout);
+
+    bool missing_checkout_rejected = false;
+    try { repository.checkout("missing"); }
+    catch (const std::out_of_range&) { missing_checkout_rejected = true; }
+    assert(missing_checkout_rejected && repository.current_tip() == tip_before_checkout);
 }

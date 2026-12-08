@@ -1,5 +1,3 @@
-#include "minigit/cli/command_dispatcher.hpp"
-
 #include <iostream>
 
 int main(int argc, const char* const argv[]) {

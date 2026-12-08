@@ -39,12 +39,12 @@ int CommandDispatcher::run(int argc, const char* const argv[],
         }
     }
 
-    if (!Repository::is_initialized(services_.repository.root())) {
-        error << "fatal: not a MiniGit repository\n";
-        return 1;
-    }
-
     try {
+        if (!Repository::is_initialized(services_.repository.root())) {
+            error << "fatal: not a MiniGit repository\n";
+            return 1;
+        }
+
         if (command == "branch") {
             if (argc == 2) {
                 services_.repository.for_each_branch(

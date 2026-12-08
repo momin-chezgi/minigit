@@ -26,7 +26,7 @@ public:
     /** @brief Transfer repository ownership. */
     Repository(Repository&& other) noexcept;
     /** @brief Move-assign repository ownership. */
-    Repository& operator=(Repository&& other) noexcept;
+    auto operator=(Repository&& other) noexcept -> Repository&;
 
     /**
      * @brief Create the `.minigit` directory in an existing working directory.
@@ -37,9 +37,9 @@ public:
     /** @brief Return whether `.minigit` is an existing directory at the root. */
     static bool is_initialized(const std::filesystem::path& working_directory);
     /** @brief Return the active branch name. */
-    BranchName current_branch() const;
+    auto current_branch() -> const BranchName;
     /** @brief Return the active branch tip ID, empty if unborn. */
-    CommitId current_tip() const;
+    auto current_tip() -> const CommitId;
 
     /** @brief Callback for one branch value in repository iteration. */
     using BranchVisitor = std::function<void(const BranchInfo&)>;

@@ -33,7 +33,7 @@ Repository::Repository(std::filesystem::path working_directory)
     : impl_(std::make_unique<Impl>(std::move(working_directory))) {}
 Repository::~Repository() = default;
 Repository::Repository(Repository&& other) noexcept = default;
-Repository& Repository::operator=(Repository&& other) noexcept = default;
+auto Repository::operator=(Repository&& other) noexcept -> Repository& = default;
 
 bool Repository::init(const std::filesystem::path& working_directory) {
     const auto metadata_directory = working_directory / ".minigit";
@@ -53,13 +53,13 @@ bool Repository::is_initialized(const std::filesystem::path& working_directory) 
            std::filesystem::is_directory(metadata_directory);
 }
 
-BranchName Repository::current_branch() const {
+auto Repository::current_branch() -> const BranchName {
     if (!impl_ || !impl_->active)
         throw std::logic_error("repository has no active branch");
     return impl_->active->value.name();
 }
 
-CommitId Repository::current_tip() const {
+auto Repository::current_tip() -> const CommitId {
     if (!impl_ || !impl_->active)
         throw std::logic_error("repository has no active branch");
     return impl_->active->value.tip_id();

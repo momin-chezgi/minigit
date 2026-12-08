@@ -77,9 +77,10 @@ public:
      * The caller clears staging only after this operation succeeds. A later save
      * failure leaves this in-memory commit intact; retry save(), not this method.
      */
-    CommitId commit_staged(
+    auto commit_staged(
         const std::string& message,
-        const FileRecordRange& staged_files);
+        const FileRecordRange& staged_files)
+        -> CommitId;
 
     /**
      * @brief Create a unique branch at the current tip.

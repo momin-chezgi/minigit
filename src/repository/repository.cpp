@@ -89,9 +89,10 @@ void Repository::for_each_tracked_file(const FileVisitor& visitor) const {
     impl_->history.for_each_file(impl_->active->value.tip_id(), visitor);
 }
 
-CommitId Repository::commit_staged(
+auto Repository::commit_staged (
     const std::string& message,
-    const FileRecordRange& staged_files) {
+    const FileRecordRange& staged_files) 
+    -> CommitId {
     if (!impl_ || !impl_->active)
         throw std::logic_error("repository has no active branch");
 

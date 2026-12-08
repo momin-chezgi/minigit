@@ -1,63 +1,38 @@
-# Mini-Git Architecture (Phase 0)
+# Mini-Git Architecture
 
-## System overview
+## 1. System overview
 
-Mini-Git is a small C++17 command-line application built around educational data structures. The commit history is a singly linked list, staging is a FIFO queue, and stash and undo use separate LIFO stacks. A repository facade owns durable repository state. The command dispatcher parses arguments and delegates operations through public interfaces; it contains no data-structure, persistence, or file-restoration logic.
+MiniGit is a C++23 command-line application built around educational data structures. The commit history uses a custom singly linked list, staging uses a custom FIFO queue, and stash and undo use custom LIFO stacks. A Repository facade owns repository state and persistence. The command dispatcher validates command arguments and delegates operations through public interfaces; it must not implement data structures, persistence, or file restoration itself.
 
-The project specification prohibits standard-library containers such as `std::vector`, `std::list`, `std::queue`, and `std::stack`. Implement these structures from scratch. Public interfaces use values, callbacks, opaque implementation pointers, and stable identifiers so each member can work behind a fixed boundary.
+The project specification prohibits standard-library containers such as `std::vector`, `std::list`, `std::queue`, and `std::stack`. Required structures, traversers, and sorting algorithms must be implemented from scratch. Standard-library value types, streams, filesystem utilities, callbacks, and smart pointers may be used where they do not replace a required data structure.
 
-## Data structures and ownership
+## 2. Data structures and ownership
 
-| Component | ADT / representation | Owner | Responsibility |
-|---|---|---|---|
-| Commit history | Singly linked list; parent links use `CommitId` | Member A | Append commits and traverse ancestors |
-| Branches | Named references to commit IDs | Member A | Track branch tips |
-| Persistence and repository | Repository facade, serialized stable IDs | Member A | Initialize, load, save, and checkout |
-| Staging area | Custom FIFO queue of file records | Member B | Verify paths, stage files, inspect and dequeue |
-| Stash | Custom stack of working-tree and staging snapshots | Member B | Capture and restore temporary state |
-| Undo | Separate custom stack of reversible command records | Member B | Record supported command effects for reversal |
-| Sorting | Custom sorting algorithms and temporary storage | Member B | Sorted branch, commit, and file views |
-| Dispatcher | Argument parsing and service routing | Shared; integration by Member A | Invoke public APIs and format CLI output |
+| Component      | ADT / representation                                                 | Owner                   | Responsibility                                   |
+| -------------- | -------------------------------------------------------------------- | ----------------------- | ------------------------------------------------ |
+| Commit history | Custom singly linked list; parent links use stable `CommitId` values | Member A                | Append commits and traverse ancestors            |
+| Branches       | Named references to commit IDs                                       | Member A                | Track branch tips                                |
+| Repository     | Facade over model, filesystem and serialized state                   | Member A                | Initialize, load, save and checkout              |
+| StagingArea    | Custom FIFO queue of `FileRecord` values                             | Member B                | Validate paths, stage files, inspect and dequeue |
+| Stash          | Custom stack of working-tree and staging snapshots                   | Member B                | Capture and restore temporary state              |
+| Undo           | Separate custom stack of reversible command records                  | Member B                | Record agreed supported command effects          |
+| SortingService | Custom sorting algorithms over temporary custom storage              | Member B                | Produce sorted branch, commit and file views     |
+| Dispatcher     | Argument parsing and service routing                                 | Member A; shared review | Invoke public APIs and format CLI output         |
 
-Public APIs may use standard-library value types such as `std::string`, `std::filesystem::path`, `std::chrono` types, and `std::function`; the restriction applies to container data structures and sorting implementations.
+## 3. Module boundaries
 
-## Module boundaries
-
-- `model` defines commit and branch values and the commit-history interface.
-- `repository` owns repository lifecycle, persistence, branch references, and checkout.
+- `model` defines commit and branch values and the commit-history abstraction.
+- `repository` owns repository lifecycle, persistence, branch references, commit creation and checkout.
 - `staging` owns the queue and file-system validation for staging operations.
-- `stash` owns stash snapshots and undo records/stacks.
-- `sorting` exposes sorted read operations, implemented with the project's own algorithms.
-- `cli` parses commands, delegates to the public interfaces, and formats output. It must not manipulate internal nodes, serialized files, queue links, or stack entries.
+- `stash` owns working snapshots, stash operations and undo records/stacks.
+- `sorting` exposes sorted read operations implemented with project-owned algorithms.
+- `cli` parses commands, delegates to public interfaces and formats output.
 
-The repository, staging, stash, sorting, and dispatcher APIs are independent public boundaries. Repository visitor methods expose read-only branch, commit, and tracked-file values; Member B can build sorted views from them without depending on Member A's internal nodes or serialized representation.
+Repository visitor methods expose read-only branch, commit and tracked-file values. Sorting must consume these visitors rather than access Repository's private linked-list nodes or serialized files.
 
-## Dispatcher flow
+The dispatcher receives references to service objects through `CommandServices`. The caller owns those services and must keep them alive during dispatch.
 
-The dispatcher receives `argc` and `argv`, validates the command shape, calls the appropriate API, formats output, and translates module exceptions into command errors. For example, `add` calls `StagingArea::add`; `commit` passes the staging range to `Repository::commit_staged`; `checkout` calls `Repository::checkout`; stash commands call `StashManager`; and sorted listings call `SortingService`. It does not perform these operations itself.
-
-The dispatcher receives references to service objects in `CommandServices`; the caller owns them and keeps them alive for each dispatch call.
-
-## Persistence outline
-
-The repository root contains `.minigit/`. This is a layout sketch only; it does not lock a byte-level or text serialization format.
-
-```text
-.minigit/
-├── config                 # format version and repository metadata
-├── HEAD                   # active branch name or detached commit ID
-├── refs/
-│   └── branches/          # branch name -> commit ID
-├── commits/
-│   └── <commit-id>        # metadata and file snapshot references
-├── index                  # ordered staging queue records
-├── stash/                 # serialized stash entries
-└── undo/                  # serialized undo records
-```
-
-Commit parent links and branch tips use stable IDs, never memory addresses. Initial commits can store full snapshots; merge DAGs, delta storage, and garbage collection are out of scope for this phase.
-
-## Directory layout and source ownership
+## 4. Current source layout and ownership
 
 ```text
 include/minigit/
@@ -72,10 +47,81 @@ src/
 ├── model/commit.cpp                  # Member A
 ├── repository/repository.cpp         # Member A
 ├── staging/staging_area.cpp          # Member B
-├── stash/stash_manager.cpp           # Member B
+├── stash/stash_manager.cpp            # Member B
 ├── sorting/sorting_service.cpp       # Member B
 └── cli/command_dispatcher.cpp        # Member A integration
 
-docs/ARCHITECTURE.md
+src/staging/detail/                   # Queue implementation
+src/stash/detail/                     # Stack implementation
+src/sorting/detail/                   # Sorting implementations
+
+test/
+├── public_headers_compile.cpp
+├── test_commit_repository.cpp
+├── test_queue.cpp
+├── test_stack.cpp
+└── test_sort.cpp
 ```
 
+## 5. Runtime command flow
+
+The intended flow is:
+
+1. `main` validates whether the invocation is `init` or a repository command.
+2. For `init`, the application initializes the repository without trying to open an existing one.
+3. For other commands, the application opens Repository and loads persisted state.
+4. The application constructs StagingArea, StashManager and a concrete SortingService.
+5. CommandDispatcher validates arguments and delegates to the relevant service.
+6. A mutating service persists its state according to the agreed contract.
+7. The dispatcher formats success or error output and returns an exit code.
+
+Examples:
+
+- `add` calls `StagingArea::add`.
+- `status` visits the staging queue without dequeuing entries.
+- `commit` passes the staged range to `Repository::commit_staged`; staging is cleared only after the repository operation succeeds.
+- `checkout` calls `Repository::checkout`.
+- `stash` and `stash pop` call StashManager.
+- Sorted listings call SortingService.
+
+## 6. Persistence outline
+
+The repository root contains `.minigit/`. The following is a logical layout proposal; the exact filenames and serialization grammar must be finalized in `docs/INTERFACE_CONTRACT.md`.
+
+```text
+.minigit/
+├── config
+├── HEAD
+├── refs/
+│   └── branches/
+├── commits/
+│   └── <commit-id>/
+│       ├── metadata
+│       └── files/
+├── index
+├── stash/
+└── undo/
+```
+
+Stable IDs, not memory addresses, are persisted for commits and branch references. Initial commits may store full file snapshots. Delta storage, merge DAGs and garbage collection are outside the MVP.
+
+A `FileRecord` currently contains a repository-relative path, size and checksum; it does not contain file bytes. The agreed MVP behavior is that staging records metadata and commit creation reads the file under the repository root, verifies it still matches the staged metadata, and stores the actual bytes in that commit's snapshot. If a staged file has changed since `add`, commit must fail and ask the user to stage it again.
+
+The `.minigit` directory must never be included in working-tree or stash snapshots.
+
+## 7. Build and test status
+
+The Makefile uses `-std=c++23`. The `header-check` target checks public-header syntax, and `module-check` checks module translation units for syntax. These checks do not prove that the complete application links or that CLI behavior works.
+
+At the inspected checkpoint, the `minigit` target compiles only `main.cpp`; it does not link all module implementations. The `run` target runs test executables and does not launch the MiniGit CLI. A full application link target and command-level tests are therefore required before delivery.
+
+## 8. Design constraints
+
+- Do not expose internal node pointers across module boundaries.
+- Use stable IDs for persisted references.
+- Do not clear staging before a commit is successfully created and persisted.
+- Do not restore or recursively copy `.minigit` as working-tree content.
+- Keep sorting implementations within the custom-algorithm requirement.
+- Avoid adding optional Git features before the mandatory command set works.
+
+For task-level ownership and current completion status, see `docs/TASK_BOARD.md` and `docs/EXECUTION_PLAN.md`.

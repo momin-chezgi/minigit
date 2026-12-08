@@ -50,7 +50,7 @@ bool valid_relative_path(const std::string& value) {
     const std::filesystem::path path(value);
     if (path.is_absolute()) return false;
     for (const auto& component : path)
-        if (component == "..") return false;
+        if (component == ".." || component == ".") return false;
     return true;
 }
 

@@ -40,6 +40,15 @@ int main() {
     CommitHistory history;
     assert(history.empty() && history.size() == 0 && !history.head());
 
+    bool current_directory_path_rejected = false;
+    try {
+        OneFile invalid_dot({".", 0, "invalid"});
+        history.append("invalid path", invalid_dot);
+    } catch (const std::invalid_argument&) {
+        current_directory_path_rejected = true;
+    }
+    assert(current_directory_path_rejected);
+
     OneFile first_file({"one.txt", 3, "a"});
     const auto first = history.append("first", first_file);
     assert(!first.empty() && history.size() == 1);

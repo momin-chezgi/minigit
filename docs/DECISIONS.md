@@ -1,0 +1,181 @@
+# MiniGit — Technical Decision Log
+
+Record decisions that affect architecture, persistence, public interfaces or cross-module behavior. Keep accepted decisions here so asynchronous work does not rely on undocumented conversations.
+
+## Decision status
+
+- **Proposed:** Needs discussion.
+- **Accepted:** Both members agreed.
+- **Superseded:** Replaced by a later decision.
+
+---
+
+## D-001 — Preserve module ownership boundaries
+
+**Status:** Accepted  
+**Owners:** Amin and Yasin
+
+### Decision
+
+Member A owns model, repository, persistence, checkout and CLI integration. Member B owns staging, stash/undo and sorting.
+
+### Rationale
+
+The current public interfaces allow the modules to be implemented independently without sharing internal node/container details.
+
+### Consequences
+
+- Each implementation file has one primary owner.
+- Shared header changes require agreement.
+- Integration proceeds through public interfaces.
+
+---
+
+## D-002 — Staged-file consistency
+
+**Status:** Proposed — confirm before implementation  
+**Owners:** Yasin (staging), Amin (repository)
+
+### Context
+
+FileRecord stores path, size and checksum, not file bytes. A file may change after `add` and before `commit`.
+
+### Proposed decision
+
+Staging records metadata at `add`. Repository reads the file at commit time and verifies that its current size and checksum match the staged record. If they differ, commit fails and the user must stage the file again.
+
+### Rationale
+
+This keeps the public staging value small and avoids silently committing a version different from the one staged.
+
+### Consequences
+
+- Both modules must use the same checksum definition.
+- Repository must validate paths again before reading.
+- A changed file must be re-added.
+
+---
+
+## D-003 — Full snapshots for the MVP
+
+**Status:** Proposed — confirm before persistence implementation  
+**Owner:** Amin
+
+### Decision
+
+Store complete file contents for each commit snapshot. Do not implement delta storage.
+
+### Rationale
+
+The assignment permits simple persistence and lists delta storage as an advanced feature. Full snapshots reduce implementation and recovery complexity.
+
+### Consequences
+
+- Each commit snapshot stores actual file bytes.
+- FileRecord metadata alone is insufficient for checkout.
+- .minigit must be excluded from snapshots.
+
+---
+
+## D-004 — Checkout semantics
+
+**Status:** Proposed — blocking decision  
+**Owners:** Both
+
+### Context
+
+The Repository header says checkout moves the active branch tip. The assignment describes moving HEAD to a target commit, which may imply detached HEAD behavior.
+
+### Options
+
+1. Simplified model: move the active branch tip to the target commit.
+2. Detached HEAD: allow HEAD to reference a commit independently of a branch.
+
+### Recommendation
+
+For the MVP, use the simplified model if it is consistent with the assignment interpretation and both members agree.
+
+### Consequences
+
+The chosen behavior must be reflected in Repository tests, persistence and CLI documentation.
+
+---
+
+## D-005 — Sorting order
+
+**Status:** Accepted unless changed by both members
+
+### Decision
+
+Use ascending order for branch names, commit timestamps and file sizes, matching the current SortingService interface.
+
+### Consequences
+
+Tests and command output must use the same order.
+
+---
+
+## D-006 — Undo scope and representation
+
+**Status:** Proposed — blocking decision  
+**Owner:** Yasin; Amin reviews command integration
+
+### Context
+
+The current UndoRecord contains command_name, target and previous_value. That may not be sufficient to reverse all commands.
+
+### Required decision
+
+List the exact commands that undo will support in the MVP and define the prior state required for each inverse operation.
+
+### Rule
+
+Do not record a command as undoable until its inverse has been implemented and tested. Do not advertise complete undo support if only a subset is implemented.
+
+---
+
+## D-007 — Stash snapshot boundary
+
+**Status:** Proposed — confirm before implementation  
+**Owner:** Yasin
+
+### Proposed decision
+
+A working snapshot captures the intended working files and staging queue, but never captures or restores the `.minigit` metadata directory.
+
+### Consequences
+
+Path validation and restoration must prevent writes outside the repository root. Stash pop removes its stack entry only after successful restoration.
+
+---
+
+## Decision template
+
+## D-XXX — [Short title]
+
+**Status:** Proposed / Accepted / Superseded  
+**Date:** YYYY-MM-DD  
+**Owners:** [Names]
+
+### Context
+
+[What problem needs a decision?]
+
+### Options
+
+1. [Option A]
+2. [Option B]
+
+### Decision
+
+[What was agreed?]
+
+### Rationale
+
+[Why?]
+
+### Consequences
+
+- [Affected modules]
+- [Required implementation changes]
+- [Tests or documentation to update]

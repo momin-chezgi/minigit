@@ -1,139 +1,189 @@
-**Extended Project Phases and Detailed Tasks**
+# MiniGit — Revised Project Phases
 
-The original timeline provides overlapping windows to accommodate differing schedules. The following expansion decomposes each phase into concrete, attributable tasks aligned with the agreed module ownership. Each task includes a clear deliverable, the responsible member, and explicit acceptance criteria consistent with the Definition of Done.
+This document defines the development phases and their exit criteria. The current four-day execution schedule and named task assignments are maintained in `docs/EXECUTION_PLAN.md` and `docs/TASK_BOARD.md`.
 
-### Phase 0 – Architecture & Public Interfaces (Days 1–2)
+The assignment requirements in `docs/SPEC.md` remain authoritative.
 
-**Objective**  
-Lock the high-level design so that subsequent work can proceed in parallel without interface conflicts.
+## Phase 0 — Architecture and public interfaces
 
-**Detailed Tasks**
+**Status: Completed as an architecture milestone.**
 
-1. Draft and agree the public interfaces for the core modules (Member A leads, Member B reviews):
-   - Commit linked-list and Branch reference API
-   - Staging Area (Queue) API
-   - Stash / Undo (Stack) API
-   - Persistence / serialization boundary
-   - Minimal command-dispatcher contract
+### Objective
 
-2. Produce a short architecture note (both members contribute) that documents:
-   - Directory layout and module boundaries
-   - Data-structure choices and their ADT mappings
-   - Ownership of each public header and corresponding source file
+Establish module boundaries, public interfaces, data-structure choices, ownership and a build/test foundation so implementation can proceed in parallel.
 
-3. Create the initial set of GitHub issues with acceptance criteria for Phases 1–3.
+### Completed foundation
 
-4. Establish the repository skeleton (main branch + first feature branches) and a minimal CMake or Makefile that compiles an empty dispatcher.
+- Public headers for model, repository, staging, stash, sorting and CLI.
+- Architecture and directory ownership documentation.
+- Custom Queue, Stack and sorting algorithm foundations.
+- Public-header and module syntax-check targets.
+- Initial CommitHistory and Repository implementation and tests added after the initial interface checkpoint.
 
-**Exit Criterion**  
-Architecture note merged to `main`; all public headers compile and are documented; issues exist for the next phase.
+### Exit criteria
 
----
+- Public interfaces are available and understood by both members.
+- Module ownership is recorded.
+- Foundational data-structure tests exist.
+- Architecture checkpoint is merged.
 
-### Phase 1 – Core Data Model + Staging Area (In-Memory) (Days 2–5)
+See `docs/phases/PHASE0_COMPLETION.md` for the completion report and caveats.
 
-**Objective**  
-Implement the fundamental in-memory data structures and the staging-area workflow without persistence.
+## Phase 1 — In-memory model and staging workflow
 
-**Detailed Tasks**
+**Status: In progress.**
 
-**Member A**
-- Implement the Commit node and the singly-linked (or doubly-linked) commit history.
-- Provide Branch objects that hold a pointer/reference to a Commit.
-- Expose a minimal traversal API (walk history, obtain parent, obtain message/timestamp).
+### Objective
 
-**Member B**
-- Implement the Staging Area as a Queue (or queue-like ADT) that interacts with the local file system (add / remove / list staged paths).
-- Integrate basic file-system helpers required by the Staging Area (read file contents, compute simple checksum if needed for later persistence).
-- Write unit tests covering enqueue, dequeue, and listing of staged entries.
+Complete the in-memory commit/branch model and staging service, then connect the basic workflow.
 
-**Shared**
-- Thin command dispatcher that can invoke the public Staging Area and Commit/Branch interfaces for a few smoke-test commands (`add`, `status`, `commit` in memory only).
+### Member A — Amin
 
-**Exit Criterion**  
-In-memory commit creation and staging of files succeed; unit tests for Staging Area pass; public interfaces remain stable.
+- Review and complete CommitHistory edge cases.
+- Complete in-memory Repository behavior.
+- Verify branch creation and switching.
+- Ensure `commit_staged` is atomic from the caller's perspective: staging is cleared only after successful commit creation.
+- Add tests for branch tips, commit chains and invalid operations.
 
----
+### Member B — Yasin Saeedi
 
-### Phase 2 – Persistence Layer (Days 5–8)
+- Implement StagingArea over the existing custom Queue.
+- Validate repository-relative paths.
+- Implement duplicate-path behavior consistently with the header contract.
+- Implement non-destructive FIFO traversal.
+- Add staging service tests.
 
-**Objective**  
-Make the in-memory model durable by serialising commits, branches, and the staging area to the `.minigit` directory.
+### Shared
 
-**Detailed Tasks**
+- Agree on staged-file consistency semantics.
+- Connect `add`, `status` and `commit` through the dispatcher.
+- Keep the service boundaries in `INTERFACE_CONTRACT.md` stable.
 
-**Member A (primary ownership)**
-- Design and implement the on-disk layout (objects directory, refs, HEAD, index/staging file).
-- Provide serialisation / deserialisation for Commit nodes and Branch references.
-- Implement `checkout` and basic history traversal that read from disk.
-- Ensure the dispatcher can load repository state on start-up and write it after mutating commands.
+### Exit criteria
 
-**Member B**
-- Persist and restore the Staging Area (Queue) state.
-- Support the interaction between the Staging Area and the newly written commit objects.
-- Add unit tests that verify round-trip serialisation of staged content and of a short commit chain.
+- Staging add/list/remove behavior works.
+- Commit creation consumes staged records only after successful persistence at the later persistence phase; in this phase, the in-memory flow must still be tested.
+- Commit parent links and branch tips are correct.
+- Unit tests for both modules pass.
+- Basic in-memory workflow can be demonstrated.
 
-**Exit Criterion**  
-A repository can be initialised, commits can be written to disk, and a subsequent process can reload the same history and staging state; all owned unit tests pass.
+## Phase 2 — Persistence and reload
 
----
+**Status: Pending; may overlap with late Phase 1 work.**
 
-### Phase 3 – Mandatory CLI Commands (Days 7–11)
+### Objective
 
-**Objective**  
-Deliver a functional command-line interface that exercises every required data-structure feature.
+Persist repository state and supporting data structures so a new process can reconstruct the required state.
 
-**Detailed Tasks**
+### Member A — Amin
 
-**Member A**
-- Complete integration of the command dispatcher with the Commit/Branch and Persistence layers.
-- Implement `checkout`, history traversal commands, and any remaining commit-related operations.
-- Ensure clean error handling at the public interface boundaries.
+- Finalize and implement repository metadata layout.
+- Implement repository initialization and initialized-state detection.
+- Serialize commit metadata, stable IDs, parent IDs and branch references.
+- Persist actual file bytes for each commit snapshot.
+- Load repository state in a new process.
+- Implement checkout and persistence-safe branch/HEAD updates.
 
-**Member B**
-- Implement Stash and Undo using Stack-based structures.
-- Implement sorting-related commands:
-  - `branch` (list / create / switch, with optional sorting)
-  - `log --date-order`
-  - `ls-files --sort=size`
-- Finalise basic CLI argument parsing and the remaining unit tests for owned modules.
-- Maintain the documentation structure (README outline, architecture note updates).
+### Member B — Yasin Saeedi
 
-**Shared**
-- End-to-end smoke tests that exercise the full set of mandatory commands against a temporary repository.
+- Implement StagingArea stream serialization and restoration.
+- Implement WorkingSnapshot capture and restore.
+- Persist stash entries and preserve LIFO order.
+- Agree and implement the supported undo-record persistence format.
+- Add round-trip tests for staging and stash state.
 
-**Exit Criterion**  
-All mandatory commands execute correctly on a persistent repository; unit tests for both members’ modules pass; the architecture note reflects the final public interfaces.
+### Shared
 
----
+- Freeze the on-disk format and version marker.
+- Agree how the application handles corrupt or incomplete metadata.
+- Verify that `.minigit` is excluded from working-tree and stash snapshots.
 
-### Phase 4 – Integration, Documentation & Defence Preparation (Days 11–14)
+### Exit criteria
 
-**Objective**  
-Produce a coherent, demonstrable product and prepare for evaluation.
+- Repository metadata and commit snapshots survive process restart.
+- Staging state can be serialized and restored.
+- Stash state can be restored in LIFO order.
+- Supported undo records survive restart if undo is persisted as required.
+- Round-trip tests pass.
 
-**Detailed Tasks**
+## Phase 3 — Mandatory command implementation
 
-1. Merge all completed feature branches into `main` after final review.
-2. Resolve any remaining integration issues at the dispatcher or interface boundaries.
-3. Complete documentation:
-   - Architecture overview and data-structure justifications
-   - Public API reference
-   - User-facing command summary
-   - Build and test instructions
-4. Prepare a short demonstration script that exercises the key ADTs (linked-list history, queue staging, stack stash/undo, sorting).
-5. Conduct a joint walk-through of the code so each member can explain the public interfaces of the other’s modules (deep internal knowledge is not required).
-6. Freeze the repository and tag a release candidate.
+**Status: Pending; implementation can overlap with Phase 2 where dependencies permit.**
 
-**Exit Criterion**  
-Repository builds cleanly, all tests pass, documentation is complete, and both members can demonstrate and defend the system’s design and data-structure choices.
+### Objective
 
----
+Expose the required functionality through the command-line application.
 
-### Cross-Cutting Practices (All Phases)
+### Member A — Amin
 
-- Every task is performed on a short-lived feature branch.
-- Unit tests must accompany the owned module before a merge request is opened.
-- Interface changes require an update to the architecture note.
-- Progress is recorded asynchronously via GitHub issues; a blocked task is marked so the other member can continue independently.
-- Stretch goals (delta storage, merge/DAG, `.minigitignore`, garbage collection) are deferred until the MVP defined by Phases 0–4 is complete and stable.
+- Implement `main.cpp` and application composition.
+- Implement command dispatch and error translation.
+- Connect Repository and StagingArea for `init`, `add`, `status` and `commit`.
+- Implement and integrate `checkout`.
+- Ensure all module translation units are linked into the executable.
+
+### Member B — Yasin Saeedi
+
+- Implement a concrete SortingService using existing project sorting algorithms.
+- Implement and test stash and stash pop.
+- Implement the agreed supported undo operations.
+- Verify sorted branch, commit and file views.
+- Support command-level tests for owned services.
+
+### Required command acceptance
+
+- `minigit init`
+- `minigit add <filename>`
+- `minigit status`
+- `minigit commit -m "<message>"`
+- `minigit checkout <commit_id>`
+- `minigit branch` (alphabetical listing)
+- `minigit log --date-order`
+- `minigit ls-files --sort=size`
+- `minigit stash`
+- `minigit stash pop`
+- `minigit undo`
+
+Branch creation and switching may be included if the existing Repository API and remaining time permit; the specification's explicit sorting requirement is the alphabetical branch listing.
+
+### Exit criteria
+
+- Every mandatory command is reachable through the CLI.
+- Command behavior is tested against a temporary repository.
+- Sorting commands use the required custom algorithms.
+- Errors are reported without corrupting repository or staging state.
+
+## Phase 4 — Integration, documentation and delivery
+
+**Status: Pending.**
+
+### Objective
+
+Produce a reproducible, tested project and prepare both members for the oral defence.
+
+### Tasks
+
+- Integrate all completed feature branches into `main`.
+- Run a clean build that links the full application.
+- Run all unit and end-to-end tests.
+- Test a fresh repository from initialization through commit, restart and checkout.
+- Verify stash, stash pop, undo and sorted listings.
+- Update README, architecture and command documentation.
+- Prepare the required ZIP archive.
+- Rehearse the demonstration and ensure both members can explain the interfaces and data-structure choices.
+
+### Exit criteria
+
+- Clean build succeeds.
+- All mandatory tests pass.
+- README build and usage instructions are accurate.
+- Submission archive contains the required source and documentation.
+- Both members can explain the complete workflow.
+
+## Cross-cutting rules
+
+- Every task has one owner and acceptance criteria.
+- Public interface changes require agreement and documentation.
+- Feature branches must be small and focused.
+- Integration begins as soon as the first independent module is ready.
+- Optional features are deferred until the mandatory MVP is complete.

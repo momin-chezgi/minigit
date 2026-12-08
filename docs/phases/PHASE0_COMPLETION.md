@@ -2,62 +2,51 @@
 
 ## Phase objective
 
-Phase 0 establishes the architecture and public interfaces so implementation
-can proceed in parallel during later phases. Its planned work is documented in
-`docs/Phases.md` and `docs/PROJECT_PLAN.md`.
+Phase 0 established the architecture and public interfaces needed for parallel implementation. It was an architecture and project-foundation milestone; it did not claim that the mandatory MiniGit commands were complete.
 
 ## Work completed
 
-- Added public module interfaces for commit history and branches, repository
-  operations, staging, stash and undo, sorting, and CLI dispatch.
-- Defined stable commit and branch identifiers instead of exposing memory
-  addresses across module boundaries.
-- Defined a FIFO-facing staging API with a visitor for non-destructive ordered
-  traversal.
-- Defined separate service boundaries for repository persistence and
-  checkout, stash snapshots and undo records, sorting views, and command
-  dispatch.
-- Recorded module responsibilities, data-structure choices, ownership,
-  directory layout, dispatcher flow, and a proposed persistence layout in
-  `docs/ARCHITECTURE.md`.
-- Kept module interfaces modular under `include/minigit/`, with corresponding
-  implementation files under `src/`.
+- Added public interfaces for commit history and branches, repository operations, staging, stash and undo, sorting, and CLI dispatch.
+- Defined stable commit and branch identifiers rather than exposing memory addresses across module boundaries.
+- Defined a FIFO-facing staging API with non-destructive ordered traversal.
+- Defined service boundaries for repository persistence and checkout, stash snapshots and undo records, sorting views, and command dispatch.
+- Recorded module responsibilities, data-structure choices, ownership, directory layout, dispatcher flow and a proposed persistence layout in `docs/ARCHITECTURE.md`.
+- Added the initial Makefile, public-header checks and module translation-unit checks.
+- Added foundational custom Queue, Stack and sorting implementations with corresponding tests.
+- Added the initial CommitHistory and Repository implementation and a dedicated test target in subsequent commits.
 
 ## Review against the Phase 0 definition of done
 
-| Criterion | Status | Notes |
-|---|---|---|
-| Public interfaces for core modules are drafted | Done | Headers exist under `include/minigit/`. |
-| Architecture note covers boundaries, data structures, and source ownership | Done | See `docs/ARCHITECTURE.md`. |
-| Public headers compile | Done | `make header-check` compiles every public interface together; `make module-check` verifies every module translation unit. |
-| Minimal CMake or Makefile compiles the dispatcher skeleton | Done | `make minigit` compiles the empty dispatcher entry point and `make run` builds and runs the tests. |
-| Initial GitHub issues for Phases 1–3 exist | Done | Phase 1: [#7](https://github.com/momin-chezgi/minigit/issues/7), Phase 2: [#9](https://github.com/momin-chezgi/minigit/issues/9), Phase 3: [#8](https://github.com/momin-chezgi/minigit/issues/8). |
-| Architecture note is merged to `main` | Pending merge | Pull request [#10](https://github.com/momin-chezgi/minigit/pull/10) contains the Phase 0 integration and awaits repository merge approval. |
+| Criterion                                                                 | Status                            | Notes                                                                            |
+| ------------------------------------------------------------------------- | --------------------------------- | -------------------------------------------------------------------------------- |
+| Public interfaces for core modules exist                                  | Done                              | Headers exist under `include/minigit/`.                                          |
+| Architecture note covers boundaries, data structures and source ownership | Done                              | See `docs/ARCHITECTURE.md`; this report corrects its language standard to C++23. |
+| Public headers compile                                                    | Implemented; rerun before release | `make header-check` checks public-header syntax.                                 |
+| Module translation units compile syntactically                            | Implemented; rerun before release | `make module-check` checks syntax, not final application linking.                |
+| Foundational Queue, Stack and sorting tests exist                         | Implemented; rerun before release | See `test/test_queue.cpp`, `test/test_stack.cpp`, and `test/test_sort.cpp`.      |
+| CommitHistory and Repository tests exist                                  | Implemented; rerun before release | See `test/test_commit_repository.cpp`.                                           |
+| Architecture checkpoint merged                                            | Done                              | Pull request [#10](https://github.com/momin-chezgi/minigit/pull/10) is merged.   |
 
-## Review findings and scope
+## Implementation status at the current planning checkpoint
 
-The latest commit adds interface declarations, but each corresponding module
-source file contains only a placeholder comment. `main.cpp` is empty. This
-checkpoint defines intended contracts; it does not provide a functional CLI
-or satisfy the behavior in `docs/SPEC.md`.
+The repository has advanced beyond the original Phase 0 placeholder checkpoint:
 
-This is consistent with Phase 0's architecture focus, but no claim is made that
-`init`, `add`, `status`, `commit`, `checkout`, branch/log/file listing, stash,
-undo, or persistence requirements are implemented. Those are implementation
-phase deliverables. Existing queue, stack, and sorting sources provide some
-custom data-structure groundwork, but their tests and integration with the new
-module APIs have not been verified in this review.
+- `src/model/commit.cpp` contains a custom linked-list CommitHistory implementation, stable ID generation, parent traversal and copy/move support.
+- `src/repository/repository.cpp` contains an in-memory repository model with branch management and staged commit creation.
+- Repository lifecycle, persistence and checkout still require implementation.
+- Queue, Stack and sorting algorithm foundations and their tests exist.
+- StagingArea, StashManager, SortingService and CommandDispatcher still require their service-level implementations and integration.
+- `main.cpp` and the full application link/run workflow still require implementation.
 
-## Handoff to Phase 1
+The Makefile's current `minigit` target compiles only `main.cpp`; `module-check` is a syntax check, and `run` runs tests rather than launching the CLI. Therefore, a successful module syntax check must not be reported as a complete application build.
 
-1. Add a build configuration and verify that all public headers and module
-   translation units compile together.
-2. Implement and test the in-memory commit history, branch references, and
-   staging workflow against the declared interfaces.
-3. Reconcile existing data-structure tests with the current source layout.
-4. Confirm or create the planned GitHub issues and merge the architecture
-   checkpoint to `main` as shared repository work.
+## Handoff
 
-Phase 0 has its architecture and interface artifacts in place. Build
-verification, issue tracking, and `main` integration remain outstanding or
-unverified. Functional SPEC completion remains ahead in Phases 1–4.
+Phase 0's architecture and interface foundation is complete. Remaining work is tracked in:
+
+- `docs/EXECUTION_PLAN.md`
+- `docs/TASK_BOARD.md`
+- `docs/INTERFACE_CONTRACT.md`
+- `docs/INTEGRATION_PLAN.md`
+
+The next implementation milestone is the in-memory staging/commit workflow, followed by persistence and mandatory command integration.

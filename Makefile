@@ -4,9 +4,9 @@ STACK_INC  = src/stash/detail
 COMMON_INC = test
 RM        = del /F /Q
 
-.PHONY: all test_stack test_queue test_sort header-check module-check run clean
+.PHONY: all test_stack test_queue test_sort test_commit_repository header-check module-check run clean
 
-all: test_stack test_queue test_sort header-check module-check minigit
+all: test_stack test_queue test_sort test_commit_repository header-check module-check minigit
 
 test_stack: test/test_stack.cpp $(STACK_INC)/stack.h test/common.h
 	$(CXX) $(CXXFLAGS) -I$(STACK_INC) -I$(COMMON_INC) $< -o $@
@@ -16,6 +16,9 @@ test_queue: test/test_queue.cpp test/common.h
 
 test_sort: test/test_sort.cpp test/common.h
 	$(CXX) $(CXXFLAGS) -I$(COMMON_INC) $< -o $@
+
+test_commit_repository: test/test_commit_repository.cpp src/model/commit.cpp src/repository/repository.cpp
+	$(CXX) $(CXXFLAGS) $^ -o $@
 
 minigit: main.cpp
 	$(CXX) $(CXXFLAGS) main.cpp -o minigit
@@ -33,9 +36,10 @@ module-check:
 		src/cli/command_dispatcher.cpp
 
 run: all
-	./test_stack.exe
-	./test_queue.exe
-	./test_sort.exe
+	./test_stack
+	./test_queue
+	./test_sort
+	./test_commit_repository
 
 clean:
 	$(RM) test_stack.exe test_queue.exe test_sort.exe minigit.exe 2>NUL || ver >NUL

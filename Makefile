@@ -17,7 +17,7 @@ test_queue: test/test_queue.cpp test/common.h
 test_sort: test/test_sort.cpp test/common.h
 	$(CXX) $(CXXFLAGS) -I$(COMMON_INC) $< -o $@
 
-test_commit_repository: test/test_commit_repository.cpp src/model/commit.cpp src/repository/repository.cpp
+test_commit_repository: test/test_commit_branch_repository.cpp src/model/commit_branch.cpp src/repository/repository.cpp
 	$(CXX) $(CXXFLAGS) $^ -o $@
 
 minigit: main.cpp
@@ -28,7 +28,7 @@ header-check:
 
 module-check:
 	$(CXX) $(CXXFLAGS) -fsyntax-only \
-		src/model/commit.cpp \
+		src/model/commit_branch.cpp \
 		src/repository/repository.cpp \
 		src/staging/staging_area.cpp \
 		src/stash/stash_manager.cpp \
@@ -39,7 +39,7 @@ run: all
 	./test_stack
 	./test_queue
 	./test_sort
-	./test_commit_repository
+	./test_commit_branch_repository
 
 clean:
 	$(RM) test_stack.exe test_queue.exe test_sort.exe minigit.exe 2>NUL || ver >NUL

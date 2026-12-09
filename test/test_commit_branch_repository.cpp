@@ -1,6 +1,6 @@
 #include "minigit/model/commit_branch.hpp"
 #include "minigit/repository/repository.hpp"
-#include "src/repository/detail/sha256.hpp"
+#include "src/repository/detail/fnv1a.hpp"
 
 #include <cassert>
 #include <chrono>
@@ -151,7 +151,7 @@ int main() {
     OneFile staged({
         "tracked.txt",
         7,
-        minigit::repository_detail::sha256_hex("1234567")
+        minigit::repository_detail::fnv1a_hex("1234567")
     });
     const auto commit = repository.commit_staged("snapshot", staged);
     assert(repository.current_tip() == commit);
@@ -184,7 +184,7 @@ int main() {
     OneFile main_change({
         "main.txt",
         4,
-        minigit::repository_detail::sha256_hex("main")
+        minigit::repository_detail::fnv1a_hex("main")
     });
     const auto main_tip = repository.commit_staged("main follow-up", main_change);
     assert(main_tip != feature_tip);

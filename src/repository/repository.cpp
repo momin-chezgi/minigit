@@ -1,6 +1,6 @@
 #include "minigit/repository/repository.hpp"
 #include "src/repository/detail/repository_storage.hpp"
-#include "src/repository/detail/sha256.hpp"
+#include "src/repository/detail/fnv1a.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -287,7 +287,7 @@ auto Repository::commit_staged (
             throw std::runtime_error(
                 "failed to read staged worktree file: " + change.path);
         if (bytes.size() != change.size_bytes ||
-            repository_detail::sha256_hex(bytes) != change.checksum)
+            repository_detail::fnv1a_hex(bytes) != change.checksum)
             throw std::invalid_argument(
                 "staged file size or checksum mismatch: " + change.path);
 
@@ -416,7 +416,7 @@ void Repository::checkout(const CommitId& target_id) {
             std::string bytes;
             if (read_existing(impl_->root / current_file.record.path, bytes)) {
                 if (bytes.size() != current_file.record.size_bytes ||
-                    repository_detail::sha256_hex(bytes) !=
+                    repository_detail::fnv1a_hex(bytes) !=
                         current_file.record.checksum)
                     throw std::runtime_error(
                         "conflict: locally modified tracked file " +

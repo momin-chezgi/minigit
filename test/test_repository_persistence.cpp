@@ -74,5 +74,50 @@ int main() {
     assert(mismatch);
     assert(repository.current_tip() == root);
 
+    {
+        std::ofstream file(temp / "tracked.txt", std::ios::binary | std::ios::trunc);
+        file << "hello";
+    }
+    OneFile second_staged({
+        "tracked.txt",
+        5,
+        sha256_hex("world"),
+        FileRecord::Change::upsert
+    });
+    {
+        std::ofstream file(temp / "tracked.txt", std::ios::binary | std::ios::trunc);
+        file << "world";
+    }
+    const CommitId second = repository.commit_staged("second", second_staged);
+    repository.save();
+
+    repository.checkout(root);
+    assert(repository.current_tip() == root);
+    {
+        std::ifstream file(temp / "tracked.txt", std::ios::binary);
+        std::string bytes((std::istreambuf_iterator<char>(file)),
+                          std::istreambuf_iterator<char>());
+        assert(bytes == "hello");
+    }
+
+    {
+        std::ofstream file(temp / "tracked.txt", std::ios::binary | std::ios::trunc);
+        file << "dirty";
+    }
+    bool conflict = false;
+    try {
+        repository.checkout(second);
+    } catch (const std::runtime_error&) {
+        conflict = true;
+    }
+    assert(conflict);
+    assert(repository.current_tip() == root);
+    {
+        std::ifstream file(temp / "tracked.txt", std::ios::binary);
+        std::string bytes((std::istreambuf_iterator<char>(file)),
+                          std::istreambuf_iterator<char>());
+        assert(bytes == "dirty");
+    }
+
     std::filesystem::remove_all(temp);
 }

@@ -24,6 +24,34 @@ bool valid_repository_relative_path(const std::string& value) {
     return true;
 }
 
+struct CheckoutWrite {
+    std::filesystem::path relative_path;
+    std::string bytes;
+};
+
+struct CheckoutBackup {
+    std::filesystem::path relative_path;
+    bool existed = false;
+    std::string bytes;
+};
+
+struct CheckoutPlan {
+    std::vector<CheckoutWrite> target_files;
+    std::vector<std::filesystem::path> removals;
+    std::vector<CheckoutBackup> backups;
+};
+
+bool path_is_within(const std::filesystem::path& root,
+                    const std::filesystem::path& candidate) {
+    auto root_it = root.begin();
+    auto candidate_it = candidate.begin();
+    for (; root_it != root.end(); ++root_it, ++candidate_it) {
+        if (candidate_it == candidate.end() || *root_it != *candidate_it)
+            return false;
+    }
+    return true;
+}
+
 struct BranchNode {
     Branch value;
     BranchNode* next = nullptr;
@@ -327,9 +355,198 @@ void Repository::switch_branch(const BranchName& name) {
 
 void Repository::checkout(const CommitId& target_id) {
     if (!impl_) throw std::logic_error("repository is moved from");
-    if (!impl_->history.find(target_id))
+    const auto* target = impl_->find_commit(target_id);
+    if (!target)
         throw std::out_of_range("commit does not exist: " + target_id);
-    throw std::logic_error("checkout is not available until the persistence phase");
+
+    const CommitId old_tip = impl_->active->value.tip_id();
+    const auto* current = impl_->find_commit(old_tip);
+
+    std::error_code root_error;
+    const auto canonical_root = std::filesystem::canonical(impl_->root, root_error);
+    if (root_error)
+        throw std::filesystem::filesystem_error(
+            "unable to resolve repository working root",
+            impl_->root,
+            root_error);
+
+    CheckoutPlan plan;
+
+    auto validate_relative = [&](const std::string& relative) {
+        if (!valid_repository_relative_path(relative))
+            throw std::invalid_argument("invalid checkout path");
+        std::filesystem::path relative_path(relative);
+        if (!relative_path.empty() && relative_path.begin() != relative_path.end() &&
+            *relative_path.begin() == ".minigit")
+            throw std::invalid_argument("checkout cannot restore .minigit");
+        std::error_code candidate_error;
+        const auto candidate = std::filesystem::weakly_canonical(
+            impl_->root / relative_path, candidate_error);
+        if (candidate_error)
+            throw std::filesystem::filesystem_error(
+                "unable to resolve checkout path",
+                impl_->root / relative_path,
+                candidate_error);
+        if (!path_is_within(canonical_root, candidate))
+            throw std::invalid_argument("checkout path escapes working root");
+    };
+
+    auto read_existing = [&](const std::filesystem::path& path,
+                             std::string& bytes) -> bool {
+        std::error_code exists_error;
+        if (!std::filesystem::exists(path, exists_error) || exists_error) {
+            if (exists_error)
+                throw std::filesystem::filesystem_error(
+                    "unable to inspect checkout path", path, exists_error);
+            return false;
+        }
+        if (std::filesystem::is_directory(path))
+            throw std::runtime_error("checkout target path is a directory");
+        std::ifstream input(path, std::ios::binary);
+        if (!input)
+            throw std::runtime_error(
+                "unable to read checkout path: " + path.string());
+        bytes.assign(std::istreambuf_iterator<char>(input),
+                     std::istreambuf_iterator<char>());
+        if (input.bad())
+            throw std::runtime_error(
+                "failed to read checkout path: " + path.string());
+        return true;
+    };
+
+    if (current) {
+        for (const auto& current_file : current->files) {
+            validate_relative(current_file.record.path);
+            std::string bytes;
+            if (read_existing(impl_->root / current_file.record.path, bytes)) {
+                if (bytes.size() != current_file.record.size_bytes ||
+                    repository_detail::sha256_hex(bytes) !=
+                        current_file.record.checksum)
+                    throw std::runtime_error(
+                        "conflict: locally modified tracked file " +
+                        current_file.record.path);
+            }
+        }
+    }
+
+    for (const auto& target_file : target->files) {
+        validate_relative(target_file.record.path);
+        bool tracked_by_current = false;
+        if (current) {
+            for (const auto& current_file : current->files)
+                if (current_file.record.path == target_file.record.path)
+                    tracked_by_current = true;
+        }
+        if (!tracked_by_current) {
+            std::string bytes;
+            if (read_existing(impl_->root / target_file.record.path, bytes))
+                throw std::runtime_error(
+                    "conflict: untracked file would be overwritten " +
+                    target_file.record.path);
+        }
+        plan.target_files.push_back(
+            {target_file.record.path, target_file.bytes});
+    }
+
+    if (current) {
+        for (const auto& current_file : current->files) {
+            bool present_in_target = false;
+            for (const auto& target_file : target->files)
+                if (target_file.record.path == current_file.record.path)
+                    present_in_target = true;
+            if (!present_in_target)
+                plan.removals.push_back(current_file.record.path);
+        }
+    }
+
+    for (const auto& write : plan.target_files) {
+        CheckoutBackup backup;
+        backup.relative_path = write.relative_path;
+        backup.existed = read_existing(
+            impl_->root / write.relative_path, backup.bytes);
+        plan.backups.push_back(std::move(backup));
+    }
+    for (const auto& removal : plan.removals) {
+        CheckoutBackup backup;
+        backup.relative_path = removal;
+        backup.existed = read_existing(impl_->root / removal, backup.bytes);
+        plan.backups.push_back(std::move(backup));
+    }
+
+    try {
+        for (const auto& write : plan.target_files) {
+            const auto destination = impl_->root / write.relative_path;
+            std::filesystem::create_directories(destination.parent_path());
+            const auto temporary = destination.parent_path() /
+                (".minigit-checkout-" + std::to_string(
+                    std::chrono::steady_clock::now().time_since_epoch().count()));
+            {
+                std::ofstream output(temporary, std::ios::binary | std::ios::trunc);
+                if (!output)
+                    throw std::runtime_error(
+                        "unable to prepare checkout file");
+                output.write(write.bytes.data(),
+                             static_cast<std::streamsize>(write.bytes.size()));
+                if (!output)
+                    throw std::runtime_error(
+                        "failed to prepare checkout file");
+            }
+            std::error_code rename_error;
+            std::filesystem::rename(temporary, destination, rename_error);
+            if (rename_error)
+                throw std::filesystem::filesystem_error(
+                    "unable to apply checkout file",
+                    temporary,
+                    destination,
+                    rename_error);
+        }
+        for (const auto& removal : plan.removals) {
+            std::error_code remove_error;
+            std::filesystem::remove(impl_->root / removal, remove_error);
+            if (remove_error)
+                throw std::filesystem::filesystem_error(
+                    "unable to remove checkout file",
+                    impl_->root / removal,
+                    remove_error);
+        }
+
+        impl_->active->value.set_tip(target_id);
+        save();
+    } catch (...) {
+        impl_->active->value.set_tip(old_tip);
+        std::exception_ptr rollback_error;
+        try {
+            for (const auto& backup : plan.backups) {
+                const auto destination = impl_->root / backup.relative_path;
+                if (!backup.existed) {
+                    std::error_code remove_error;
+                    std::filesystem::remove(destination, remove_error);
+                    if (remove_error)
+                        throw std::filesystem::filesystem_error(
+                            "unable to rollback checkout removal",
+                            destination,
+                            remove_error);
+                    continue;
+                }
+                std::filesystem::create_directories(destination.parent_path());
+                std::ofstream output(destination,
+                                     std::ios::binary | std::ios::trunc);
+                if (!output)
+                    throw std::runtime_error(
+                        "unable to reopen checkout rollback file");
+                output.write(backup.bytes.data(),
+                             static_cast<std::streamsize>(backup.bytes.size()));
+                if (!output)
+                    throw std::runtime_error(
+                        "failed to restore checkout rollback file");
+            }
+        } catch (...) {
+            rollback_error = std::current_exception();
+        }
+        if (rollback_error)
+            std::rethrow_exception(rollback_error);
+        throw;
+    }
 }
 
 void Repository::save() {

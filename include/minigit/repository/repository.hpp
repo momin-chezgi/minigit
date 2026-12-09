@@ -13,8 +13,8 @@ namespace minigit {
 class Repository {
 public:
     /**
-     * @brief Create an in-memory repository model rooted at the given directory.
-     * Phase 1 does not load or persist commit state; persistence is a Phase 2 feature.
+     * @brief Load a valid initialized repository rooted at the given directory.
+     * @throws std::runtime_error If the repository is missing or corrupt.
      */
     explicit Repository(std::filesystem::path working_directory);
     /** @brief Release loaded state. */
@@ -73,7 +73,7 @@ public:
      * @param staged_files Range remains owned by the caller; remove changes delete paths.
      * @return New commit ID.
      * @throws std::invalid_argument If message or file paths are invalid.
-     * Commits are not persisted until save() is implemented by the persistence phase.
+     * Commits are not persisted until save() succeeds.
      * The caller clears staging only after this operation succeeds. A later save
      * failure leaves this in-memory commit intact; retry save(), not this method.
      */
@@ -95,19 +95,20 @@ public:
     void switch_branch(const BranchName& name);
     /**
      * @brief Restore a commit snapshot and move the active branch tip to it.
-     * This is a persistence/working-tree operation and is not available in Phase 1.
-     * Future implementation must leave both the working tree and branch tip
-     * unchanged if restoration or persistence fails.
+     * This follows the simplified branch-tip model; it does not create a detached HEAD.
      * @throws std::out_of_range If target ID is absent.
-     * @throws std::logic_error If called before checkout is implemented.
+     * @throws std::runtime_error If the worktree conflicts or restoration fails.
+     * @throws std::filesystem::filesystem_error If path or filesystem validation fails.
      * The caller must ensure staging is clean. Unlike switch_branch, checkout
-     * changes the active branch's tip and restores the commit's files.
+     * changes the active branch's tip and restores the commit's files. Existing
+     * modifications to tracked files and untracked target collisions are rejected
+     * before mutation. Restoration and persistence errors attempt worktree rollback
+     * and surface rollback failures explicitly.
      */
     void checkout(const CommitId& target_id);
     /**
      * @brief Persist repository state.
-     * Phase 1 holds state in memory only; persistence is implemented in Phase 2.
-     * @throws std::logic_error If called before persistence is implemented.
+     * @throws std::runtime_error On metadata or payload publication failure.
      */
     void save();
     /** @brief Return the working-directory root. */

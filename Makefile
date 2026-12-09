@@ -4,9 +4,9 @@ STACK_INC  = src/stash/detail
 COMMON_INC = test
 RM        = del /F /Q
 
-.PHONY: all test_stack test_queue test_sort test_commit_repository test_staging_area header-check module-check run clean
+.PHONY: all test_stack test_queue test_sort test_commit_repository test_staging_area test_stash_manager header-check module-check run clean
 
-all: test_stack test_queue test_sort test_commit_repository test_staging_area header-check module-check minigit
+all: test_stack test_queue test_sort test_commit_repository test_staging_area test_stash_manager header-check module-check minigit
 
 test_stack: test/test_stack.cpp $(STACK_INC)/stack.h test/common.h
 	$(CXX) $(CXXFLAGS) -I$(STACK_INC) -I$(COMMON_INC) $< -o $@
@@ -22,6 +22,9 @@ test_commit_repository: test/test_commit_repository.cpp src/model/commit.cpp src
 
 test_staging_area: test/test_staging_area.cpp src/staging/staging_area.cpp src/model/commit.cpp src/repository/repository.cpp test/common.h src/staging/detail/queue.h
 	$(CXX) $(CXXFLAGS) -I$(COMMON_INC) test/test_staging_area.cpp src/staging/staging_area.cpp src/model/commit.cpp src/repository/repository.cpp -o $@
+
+test_stash_manager: test/test_stash_manager.cpp src/stash/stash_manager.cpp src/staging/staging_area.cpp test/common.h src/stash/detail/stack.h src/staging/detail/queue.h
+	$(CXX) $(CXXFLAGS) -I$(COMMON_INC) test/test_stash_manager.cpp src/stash/stash_manager.cpp src/staging/staging_area.cpp -o $@
 
 minigit: main.cpp
 	$(CXX) $(CXXFLAGS) main.cpp -o minigit
@@ -44,6 +47,7 @@ run: all
 	./test_sort
 	./test_commit_repository
 	./test_staging_area
+	./test_stash_manager
 
 clean:
-	$(RM) test_stack.exe test_queue.exe test_sort.exe test_commit_repository.exe test_staging_area.exe minigit.exe 2>NUL || ver >NUL
+	$(RM) test_stack.exe test_queue.exe test_sort.exe test_commit_repository.exe test_staging_area.exe test_stash_manager.exe minigit.exe 2>NUL || ver >NUL

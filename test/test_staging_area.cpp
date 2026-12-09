@@ -6,6 +6,7 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -92,6 +93,7 @@ void test_add_metadata_and_fifo_order() {
     expect(r1.path == "alpha.txt", "r1 path should be normalized");
     expect(r1.size_bytes == 5, "r1 size should be 5 bytes");
     expect(r1.checksum.size() == 16, "FNV-1a hex checksum should have 16 characters");
+    expect(r1.change == FileRecord::Change::upsert, "add should produce upsert record");
 
     expect(r2.path == "sub/beta.txt", "nested path should use forward slashes");
     expect(r2.size_bytes == 5, "r2 size should be 5 bytes");
@@ -124,8 +126,8 @@ void test_add_metadata_and_fifo_order() {
     expect(staging.empty() && staging.size() == 0, "clear should empty staging area");
 }
 
-void test_duplicate_path_keeps_position_and_metadata() {
-    TempDir dir("duplicate");
+void test_duplicate_and_remove_in_place_replacement() {
+    TempDir dir("duplicate_remove");
     dir.write_file("first.txt", "v1");
     dir.write_file("second.txt", "two");
 
@@ -133,7 +135,7 @@ void test_duplicate_path_keeps_position_and_metadata() {
     const FileRecord original = staging.add("first.txt");
     (void)staging.add("second.txt");
 
-    // Modify file on disk and re-add using both plain and "./" forms.
+    // Duplicate add keeps existing metadata and position.
     dir.write_file("first.txt", "version two is longer");
     const FileRecord dup1 = staging.add("first.txt");
     const FileRecord dup2 = staging.add("./first.txt");
@@ -145,10 +147,40 @@ void test_duplicate_path_keeps_position_and_metadata() {
     expect(dup2.path == "first.txt" && dup2.checksum == original.checksum,
            "normalized duplicate path should match existing entry");
 
-    expect(staging.remove_oldest().path == "first.txt",
-           "duplicate path must keep its original front position");
-    expect(staging.remove_oldest().path == "second.txt",
-           "second file must remain after first");
+    // Staging remove for an already-staged path replaces it in place.
+    const FileRecord removed_first = staging.remove("first.txt");
+    expect(staging.size() == 2, "remove on staged path must replace in place");
+    expect(removed_first.path == "first.txt" &&
+               removed_first.change == FileRecord::Change::remove &&
+               removed_first.size_bytes == 0 &&
+               removed_first.checksum.empty(),
+           "remove should produce a removal marker with zero size and empty checksum");
+
+    // Staging remove for a non-existent file appends a removal marker without reading disk.
+    const FileRecord removed_missing = staging.remove("deleted_already.txt");
+    expect(staging.size() == 3, "remove on new path should append to queue");
+    expect(removed_missing.path == "deleted_already.txt" &&
+               removed_missing.change == FileRecord::Change::remove,
+           "remove on missing file should succeed");
+
+    // Re-adding a path that was staged as removal replaces it in place with fresh metadata.
+    const FileRecord readded = staging.add("first.txt");
+    expect(staging.size() == 3, "add replacing removal must keep queue size");
+    expect(readded.change == FileRecord::Change::upsert &&
+               readded.size_bytes == 21 &&
+               readded.checksum != original.checksum,
+           "add replacing removal must compute fresh file metadata");
+
+    // Verify exact FIFO order was preserved throughout in-place updates.
+    const FileRecord out1 = staging.remove_oldest();
+    const FileRecord out2 = staging.remove_oldest();
+    const FileRecord out3 = staging.remove_oldest();
+    expect(out1.path == "first.txt" && out1.change == FileRecord::Change::upsert,
+           "first.txt should remain at position 0");
+    expect(out2.path == "second.txt" && out2.change == FileRecord::Change::upsert,
+           "second.txt should remain at position 1");
+    expect(out3.path == "deleted_already.txt" && out3.change == FileRecord::Change::remove,
+           "deleted_already.txt should remain at position 2");
 }
 
 void test_path_validation_and_missing_files() {
@@ -163,6 +195,7 @@ void test_path_validation_and_missing_files() {
         "",
         ".",
         "./",
+        "ok.txt/",
         "../outside.txt",
         "folder/../../outside.txt",
         ".minigit",
@@ -170,13 +203,21 @@ void test_path_validation_and_missing_files() {
     };
 
     for (const char* bad : invalid_paths) {
-        bool threw = false;
+        bool threw_add = false;
         try {
             (void)staging.add(bad);
         } catch (const std::invalid_argument&) {
-            threw = true;
+            threw_add = true;
         }
-        expect(threw, std::string("invalid path should be rejected: ") + bad);
+        expect(threw_add, std::string("invalid path should be rejected by add: ") + bad);
+
+        bool threw_rm = false;
+        try {
+            (void)staging.remove(bad);
+        } catch (const std::invalid_argument&) {
+            threw_rm = true;
+        }
+        expect(threw_rm, std::string("invalid path should be rejected by remove: ") + bad);
     }
 
     // Absolute path must also be rejected.
@@ -206,7 +247,81 @@ void test_path_validation_and_missing_files() {
     }
     expect(threw_dir, "directory path should throw filesystem_error");
 
-    expect(staging.empty(), "failed add calls must leave staging area empty");
+    expect(staging.empty(), "failed add/remove calls must leave staging area empty");
+}
+
+void test_serialization_round_trip_and_malformed_rejection() {
+    TempDir dir("serialization");
+    dir.write_file("with space/my file.txt", "hello world");
+    dir.write_file("plain.txt", "abc");
+
+    // 1. Empty queue round-trip.
+    StagingArea empty_staging(dir.path());
+    std::stringstream empty_stream(std::ios::in | std::ios::out | std::ios::binary);
+    empty_staging.write_to(empty_stream);
+
+    StagingArea loaded_empty(dir.path());
+    (void)loaded_empty.add("plain.txt");
+    loaded_empty.read_from(empty_stream);
+    expect(loaded_empty.empty(), "reading serialized empty queue should clear existing items");
+
+    // 2. Mixed upsert + removal + spaces in path round-trip.
+    StagingArea staging(dir.path());
+    const FileRecord rec1 = staging.add("with space/my file.txt");
+    const FileRecord rec2 = staging.remove("old/deleted file.txt");
+    const FileRecord rec3 = staging.add("plain.txt");
+
+    std::stringstream stream(std::ios::in | std::ios::out | std::ios::binary);
+    staging.write_to(stream);
+
+    StagingArea reloaded(dir.path());
+    reloaded.read_from(stream);
+    expect(reloaded.size() == 3, "reloaded staging area should have 3 records");
+
+    const FileRecord o1 = reloaded.remove_oldest();
+    const FileRecord o2 = reloaded.remove_oldest();
+    const FileRecord o3 = reloaded.remove_oldest();
+    expect(o1.path == rec1.path && o1.size_bytes == rec1.size_bytes &&
+               o1.checksum == rec1.checksum && o1.change == FileRecord::Change::upsert,
+           "first round-tripped record should match");
+    expect(o2.path == rec2.path && o2.size_bytes == 0 &&
+               o2.checksum.empty() && o2.change == FileRecord::Change::remove,
+           "second round-tripped removal marker should match");
+    expect(o3.path == rec3.path && o3.size_bytes == rec3.size_bytes &&
+               o3.checksum == rec3.checksum && o3.change == FileRecord::Change::upsert,
+           "third round-tripped record should match");
+
+    // 3. Malformed inputs must fail and leave the existing queue untouched.
+    StagingArea guarded(dir.path());
+    (void)guarded.add("plain.txt");
+
+    const char* bad_inputs[] = {
+        "",
+        "MINIGIT-STAGING 2\n0\n",
+        "MINIGIT-STAGING 1\n-1\n",
+        "MINIGIT-STAGING 1\n1\nX 3 5 4\nplainabcd\n",
+        "MINIGIT-STAGING 1\n1\nR 5 5 0\nplain\n",
+        "MINIGIT-STAGING 1\n1\nR 0 5 2\nplainab\n",
+        "MINIGIT-STAGING 1\n1\nU 3 10 4\nshort\n",
+        "MINIGIT-STAGING 1\n1\nU 3 9 2\n../bad.txab\n",
+        "MINIGIT-STAGING 1\n1\nU 3 12 2\n.minigit/cfgab\n",
+        "MINIGIT-STAGING 1\n2\nU 3 5 2\na.txtab\nU 3 5 2\na.txtab\n",
+        "MINIGIT-STAGING 1\n0\nextra_garbage\n"
+    };
+
+    for (const char* bad : bad_inputs) {
+        std::istringstream bad_stream(bad, std::ios::binary);
+        bool threw = false;
+        try {
+            guarded.read_from(bad_stream);
+        } catch (const std::runtime_error&) {
+            threw = true;
+        }
+        expect(threw, std::string("malformed staging input should throw: ") + bad);
+        expect(guarded.size() == 1, "failed read_from must leave existing queue intact");
+    }
+    expect(guarded.remove_oldest().path == "plain.txt",
+           "existing queue item should be preserved after failed reads");
 }
 
 void test_move_and_repository_in_memory_commit_flow() {
@@ -246,8 +361,9 @@ int main() {
     try {
         test_empty_staging_area();
         test_add_metadata_and_fifo_order();
-        test_duplicate_path_keeps_position_and_metadata();
+        test_duplicate_and_remove_in_place_replacement();
         test_path_validation_and_missing_files();
+        test_serialization_round_trip_and_malformed_rejection();
         test_move_and_repository_in_memory_commit_flow();
         std::cout << "All StagingArea tests passed." << std::endl;
         return 0;

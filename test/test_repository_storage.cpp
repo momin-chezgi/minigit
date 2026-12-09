@@ -39,7 +39,7 @@ int main() {
     commit.info.timestamp = std::chrono::system_clock::time_point(
         std::chrono::nanoseconds(123456789));
     StoredFile file;
-    file.record.path = "nested file/a.txt";
+    file.record.path = "backup..txt";
     file.bytes = std::string("a\0b", 3);
     file.record.size_bytes = file.bytes.size();
     file.record.checksum = fnv1a_hex(file.bytes);
@@ -55,10 +55,21 @@ int main() {
     assert(reloaded.commits[0].info.id == "c1");
     assert(reloaded.commits[0].info.message == "spaces and\nnewline");
     assert(reloaded.commits[0].files.size() == 1);
-    assert(reloaded.commits[0].files[0].record.path == "nested file/a.txt");
+    assert(reloaded.commits[0].files[0].record.path == "backup..txt");
     assert(reloaded.commits[0].files[0].bytes == std::string("a\0b", 3));
     assert(reloaded.branches[0].tip_id == "c1");
     assert(reloaded.next_commit_number == 2);
+
+    state.commits[0].info.id = "c9";
+    state.branches[0].tip_id = "c9";
+    save(temp, state);
+    bool invalid_counter_rejected = false;
+    try {
+        load(temp);
+    } catch (const std::runtime_error&) {
+        invalid_counter_rejected = true;
+    }
+    assert(invalid_counter_rejected);
 
     bool malformed = false;
     {

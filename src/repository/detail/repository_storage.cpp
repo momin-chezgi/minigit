@@ -298,6 +298,23 @@ auto read_commit(const std::filesystem::path& path) -> StoredCommit {
     return commit;
 }
 
+void write_payload(const std::filesystem::path& path, const std::string& bytes) {
+    if (std::filesystem::exists(path)) {
+        std::ifstream input(path, std::ios::binary);
+        ensure(static_cast<bool>(input), "unable to open existing repository payload");
+        std::string existing((std::istreambuf_iterator<char>(input)),
+                             std::istreambuf_iterator<char>());
+        ensure(!input.bad(), "failed to read existing repository payload");
+        ensure(existing == bytes, "repository payload digest collision");
+        return;
+    }
+
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    ensure(static_cast<bool>(out), "unable to write repository payload");
+    out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+    ensure(out.good(), "failed to write repository payload");
+}
+
 void atomic_replace_file(const std::filesystem::path& source,
                          const std::filesystem::path& destination) {
     std::error_code error;
@@ -330,10 +347,15 @@ auto load(const std::filesystem::path& metadata_directory) -> RepositoryState {
 
     ValueList<std::string> loaded_ids;
     ValueList<StoredCommit> commits;
+    std::uint64_t max_commit_number = 0;
     for (const auto& placeholder : state.commits) {
         const auto commit_directory = metadata_directory / "commits" / placeholder.info.id;
         StoredCommit commit = read_commit(commit_directory / "metadata");
         ensure(commit.info.id == placeholder.info.id, "commit ID metadata mismatch");
+        const auto commit_number =
+            parse_decimal(std::string_view(commit.info.id).substr(1));
+        if (commit_number > max_commit_number)
+            max_commit_number = commit_number;
         if (!commit.info.parent_id.empty()) {
             ensure(contains_string(loaded_ids, commit.info.parent_id),
                    "commit parent is not loaded");
@@ -345,8 +367,6 @@ auto load(const std::filesystem::path& metadata_directory) -> RepositoryState {
         for (auto& file : commit.files) {
             ensure(valid_relative_path(file.record.path),
                    "invalid payload path");
-            if (file.record.path.find("..") != std::string::npos)
-                throw std::runtime_error("escaping payload path");
             const auto payload = commit_directory / "files" /
                                  (file.record.checksum + ".bin");
             std::ifstream input(payload, std::ios::binary);
@@ -363,8 +383,7 @@ auto load(const std::filesystem::path& metadata_directory) -> RepositoryState {
         commits.push_back(std::move(commit));
     }
     state.commits = std::move(commits);
-    ensure(state.next_commit_number > loaded_ids.size() ||
-           (loaded_ids.empty() && state.next_commit_number == 1),
+    ensure(state.next_commit_number > max_commit_number,
            "commit counter collides with persisted IDs");
     return state;
 }
@@ -402,10 +421,7 @@ void save(const std::filesystem::path& metadata_directory,
         for (const auto& file : commit.files) {
             const auto payload = temporary / "files" /
                                  (file.record.checksum + ".bin");
-            std::ofstream out(payload, std::ios::binary | std::ios::trunc);
-            ensure(static_cast<bool>(out), "unable to write repository payload");
-            out.write(file.bytes.data(), static_cast<std::streamsize>(file.bytes.size()));
-            ensure(out.good(), "failed to write repository payload");
+            write_payload(payload, file.bytes);
         }
         std::error_code rename_error;
         std::filesystem::rename(temporary, final_directory, rename_error);

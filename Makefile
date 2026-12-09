@@ -7,7 +7,7 @@ RM        = del /F /Q
 
 .PHONY: all test_stack test_queue test_sort test_commit_repository test_sha256 test_repository_storage test_repository_persistence header-check module-check run clean
 
-all: test_stack test_queue test_sort test_commit_repository header-check module-check minigit
+all: test_stack test_queue test_sort test_commit_repository test_sha256 test_repository_storage test_repository_persistence header-check module-check minigit
 
 test_sha256: test/test_sha256.cpp src/repository/detail/sha256.cpp
 	$(CXX) $(CXXFLAGS) $^ -o $@ $(LDLIBS)
@@ -40,6 +40,8 @@ module-check:
 	$(CXX) $(CXXFLAGS) -fsyntax-only \
 		src/model/commit_branch.cpp \
 		src/repository/repository.cpp \
+		src/repository/detail/repository_storage.cpp \
+		src/repository/detail/sha256.cpp \
 		src/staging/staging_area.cpp \
 		src/stash/stash_manager.cpp \
 		src/sorting/sorting_service.cpp \
@@ -49,7 +51,10 @@ run: all
 	./test_stack
 	./test_queue
 	./test_sort
-	./test_commit_branch_repository
+	./test_commit_repository
+	./test_sha256
+	./test_repository_storage
+	./test_repository_persistence
 
 clean:
 	$(RM) test_stack.exe test_queue.exe test_sort.exe minigit.exe 2>NUL || ver >NUL

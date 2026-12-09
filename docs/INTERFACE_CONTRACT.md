@@ -114,15 +114,15 @@ Member A owns persistence for:
 - Commit metadata and stable parent IDs.
 - Per-commit file snapshots containing actual file bytes.
 
-### Member A format proposal — pending joint confirmation
+### Implemented Member A format
 
 - Commit IDs use the counter style (`c1`, `c2`, ...), distinct from content hashes.
 - Each commit has versioned metadata mapping repository-relative paths to stored payloads.
 - Payloads are stored unchanged under `commits/<commit-id>/files/<lowercase-sha256>.bin`, where the digest is SHA-256 of the raw payload bytes.
 - The same SHA-256 digest is proposed for the staged-file checksum, so staging and repository validation use identical bytes and algorithm.
-- Payloads remain per-commit snapshots in this proposal; shared blob storage and cross-commit deduplication are not included.
+- Payloads remain per-commit snapshots; shared blob storage and cross-commit deduplication are not included.
 
-These are Amin's proposals, not a jointly accepted format. Confirm them with Member B before treating them as the shared serialization contract. The exact metadata encoding and atomic replacement strategy still need to be specified and tested.
+The exact metadata encoding and atomic state publication strategy are implemented and tested. The SHA-256 staging checksum remains pending Member B confirmation before it is a jointly accepted shared format.
 
 ### Staging
 
@@ -140,18 +140,11 @@ Member B owns the in-memory stacks and snapshot representation. The members must
 - Write to a temporary file/directory and replace the previous metadata only after a successful write where practical.
 - Never include `.minigit` in working-tree or stash snapshots.
 
-## 7. Checkout contract requiring confirmation
+## 7. Checkout contract
 
-The current Repository header says checkout restores a commit snapshot and moves the active branch tip. The assignment describes moving HEAD to a target commit. These descriptions can imply different branch semantics.
+Checkout uses the simplified branch-tip model: it restores the target commit snapshot and moves the active branch tip to that commit. Detached HEAD is not implemented.
 
-Before implementing checkout, both members must choose and record one behavior:
-
-- **Simplified branch-tip model:** checkout moves the current branch tip to the target commit.
-- **Detached HEAD model:** checkout can point HEAD directly to a commit without moving a branch reference.
-
-For the four-day MVP, the simplified branch-tip model is less work, but the choice must be explicit and consistent in tests and CLI documentation.
-
-The caller must ensure staging is clean before checkout, as required by the current Repository header.
+The caller must ensure staging is clean before checkout. Conflicts leave the worktree and branch tip unchanged; restoration failures attempt rollback and surface rollback failures explicitly.
 
 ## 8. SortingService contract
 

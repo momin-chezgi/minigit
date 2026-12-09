@@ -1,9 +1,11 @@
 #include "minigit/model/commit_branch.hpp"
 #include "minigit/repository/repository.hpp"
+#include "src/repository/detail/sha256.hpp"
 
 #include <cassert>
 #include <chrono>
 #include <filesystem>
+#include <fstream>
 #include <stdexcept>
 #include <utility>
 
@@ -142,7 +144,15 @@ int main() {
     assert(uninitialized_rejected);
 
     assert(repository.current_branch() == "main" && repository.current_tip().empty());
-    OneFile staged({"tracked.txt", 7, "checksum"});
+    {
+        std::ofstream tracked(temp / "tracked.txt", std::ios::binary);
+        tracked << "1234567";
+    }
+    OneFile staged({
+        "tracked.txt",
+        7,
+        minigit::repository_detail::sha256_hex("1234567")
+    });
     const auto commit = repository.commit_staged("snapshot", staged);
     assert(repository.current_tip() == commit);
     std::size_t commits = 0;
@@ -167,7 +177,15 @@ int main() {
     assert(feature_history_count == 2);
     repository.switch_branch("main");
     assert(repository.current_tip() == commit);
-    OneFile main_change({"main.txt", 4, "main"});
+    {
+        std::ofstream main_file(temp / "main.txt", std::ios::binary);
+        main_file << "main";
+    }
+    OneFile main_change({
+        "main.txt",
+        4,
+        minigit::repository_detail::sha256_hex("main")
+    });
     const auto main_tip = repository.commit_staged("main follow-up", main_change);
     assert(main_tip != feature_tip);
     std::size_t main_history_count = 0;
@@ -188,10 +206,8 @@ int main() {
     assert(rejected);
 
     const auto tip_before_checkout = repository.current_tip();
-    bool checkout_unavailable = false;
-    try { repository.checkout(main_tip); }
-    catch (const std::logic_error&) { checkout_unavailable = true; }
-    assert(checkout_unavailable && repository.current_tip() == tip_before_checkout);
+    repository.checkout(main_tip);
+    assert(repository.current_tip() == tip_before_checkout);
 
     bool missing_checkout_rejected = false;
     try { repository.checkout("missing"); }

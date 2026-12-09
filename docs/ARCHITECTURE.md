@@ -84,24 +84,20 @@ Examples:
 - `stash` and `stash pop` call StashManager.
 - Sorted listings call SortingService.
 
-## 6. Persistence outline
+## 6. Persistence layout
 
-The repository root contains `.minigit/`. The following is Amin's (Member A's) persistence proposal, not a jointly accepted format. Confirm cross-module details with Member B and record the agreement in `docs/INTERFACE_CONTRACT.md` before treating it as the shared contract.
+The repository root contains `.minigit/`. Member A implements this versioned, file-based layout; Member B's checksum contract remains subject to confirmation.
 
 ```text
 .minigit/
 ├── config
-├── HEAD
-├── refs/
-│   └── branches/
+├── state
 ├── commits/
 │   └── <commit-id>/
 │       ├── metadata
 │       └── files/
 │           └── <lowercase-sha256>.bin
-├── index
-├── stash/
-└── undo/
+└── tmp/
 ```
 
 The proposal uses counter-style commit IDs such as `c1` and `c2`; these are distinct from file-content digests. Each commit's versioned metadata maps repository-relative paths to files named by the lowercase SHA-256 digest of their raw bytes. The payload bytes are stored unchanged. With per-commit `files/` directories, this does not deduplicate identical content across commits.

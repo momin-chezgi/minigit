@@ -3,9 +3,11 @@
 
 #include <cassert>
 #include <chrono>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <stdexcept>
+#include <string>
 
 using namespace minigit;
 using namespace minigit::repository_detail;
@@ -20,7 +22,22 @@ private:
 };
 }
 
-int main() {
+int verify_reloaded_repository(const std::filesystem::path& root) {
+    Repository repository(root);
+    assert(repository.current_tip() == "c1");
+    std::size_t file_count = 0;
+    repository.for_each_tracked_file([&](const FileRecord& file) {
+        ++file_count;
+        assert(file.path == "tracked.txt");
+    });
+    assert(file_count == 1);
+    return 0;
+}
+
+int main(int argc, char** argv) {
+    if (argc == 3 && std::string(argv[1]) == "--verify-reload")
+        return verify_reloaded_repository(argv[2]);
+
     const auto temp = std::filesystem::temp_directory_path() /
                       ("minigit-persistence-" + std::to_string(
                           std::chrono::steady_clock::now().time_since_epoch().count()));
@@ -118,6 +135,11 @@ int main() {
                           std::istreambuf_iterator<char>());
         assert(bytes == "dirty");
     }
+
+    const auto executable = std::filesystem::absolute(argv[0]).string();
+    const auto command = "\"" + executable + "\" --verify-reload \"" +
+                         temp.string() + "\"";
+    assert(std::system(command.c_str()) == 0);
 
     std::filesystem::remove_all(temp);
 }

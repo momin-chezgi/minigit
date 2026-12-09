@@ -1,4 +1,3 @@
-#include "minigit/model/commit_branch.hpp"
 #include "minigit/repository/repository.hpp"
 #include "src/repository/detail/fnv1a.hpp"
 

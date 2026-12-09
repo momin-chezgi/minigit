@@ -1,12 +1,16 @@
 CXX      ?= g++
 CXXFLAGS ?= -std=c++17 -Wall -Wextra -Wpedantic -I. -Iinclude -Isrc -Itest
+LDLIBS ?= -lcrypto
 STACK_INC  = src/stash/detail
 COMMON_INC = test
 RM        = del /F /Q
 
-.PHONY: all test_stack test_queue test_sort test_commit_repository header-check module-check run clean
+.PHONY: all test_stack test_queue test_sort test_commit_repository test_sha256 header-check module-check run clean
 
 all: test_stack test_queue test_sort test_commit_repository header-check module-check minigit
+
+test_sha256: test/test_sha256.cpp src/repository/detail/sha256.cpp
+	$(CXX) $(CXXFLAGS) $^ -o $@ $(LDLIBS)
 
 test_stack: test/test_stack.cpp $(STACK_INC)/stack.h test/common.h
 	$(CXX) $(CXXFLAGS) -I$(STACK_INC) -I$(COMMON_INC) $< -o $@

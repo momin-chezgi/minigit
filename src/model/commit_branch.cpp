@@ -11,8 +11,8 @@ namespace minigit {
 namespace {
 struct FileNode {
     FileRecord record;
-    FileNode* next = nullptr;
-    explicit FileNode(const FileRecord& value) : record(value) {}
+    FileNode* next {nullptr};
+    explicit FileNode(FileRecord value) : record(std::move(value)) {}
 };
 
 struct CommitNode {
@@ -35,7 +35,7 @@ void destroy(CommitNode* node) noexcept {
 
 std::atomic<std::uint64_t> next_id{1};
 
-CommitId make_id() {
+auto make_id() -> CommitId {
     auto id = next_id.load(std::memory_order_relaxed);
     for (;;) {
         if (id == std::numeric_limits<std::uint64_t>::max())
@@ -45,7 +45,7 @@ CommitId make_id() {
     }
 }
 
-bool valid_relative_path(const std::string& value) {
+auto valid_relative_path(const std::string& value) -> bool{
     if (value.empty()) return false;
     const std::filesystem::path path(value);
     if (path.is_absolute()) return false;
@@ -54,7 +54,7 @@ bool valid_relative_path(const std::string& value) {
     return true;
 }
 
-bool valid_branch_name(const std::string& name) {
+auto valid_branch_name(const std::string& name) -> bool{
     if (name.empty() || name.front() == '-' || name.front() == '.') return false;
     if (name.back() == '.' || name.find("..") != std::string::npos) return false;
     for (const unsigned char character : name) {
@@ -67,7 +67,7 @@ bool valid_branch_name(const std::string& name) {
     return true;
 }
 
-FileNode* copy_files(const FileNode* source) {
+auto copy_files(const FileNode* source) -> FileNode* {
     FileNode* first = nullptr;
     FileNode** tail = &first;
     try {
@@ -110,7 +110,7 @@ struct CommitHistory::Impl {
 
 namespace {
 template <typename Node>
-Node* find_node(Node* head, const CommitId& id) {
+auto find_node(Node* head, const CommitId& id) -> Node*{
     for (auto* node = head; node; node = node->next)
         if (node->info.id == id) return node;
     return nullptr;
@@ -139,7 +139,7 @@ CommitHistory::CommitHistory(const CommitHistory& other) : CommitHistory() {
         throw;
     }
 }
-CommitHistory& CommitHistory::operator=(const CommitHistory& other) {
+auto CommitHistory::operator=(const CommitHistory& other) -> CommitHistory&{
     if (this != &other) {
         CommitHistory copy(other);
         *this = std::move(copy);
@@ -148,23 +148,24 @@ CommitHistory& CommitHistory::operator=(const CommitHistory& other) {
 }
 CommitHistory::CommitHistory(CommitHistory&& other) noexcept
     : impl_(std::move(other.impl_)) {}
-CommitHistory& CommitHistory::operator=(CommitHistory&& other) noexcept {
+auto CommitHistory::operator=(CommitHistory&& other) noexcept -> CommitHistory&{
     if (this != &other) { if (impl_) destroy(impl_->head); impl_ = std::move(other.impl_); }
     return *this;
 }
 
-CommitId CommitHistory::append(std::string message, const FileRecordRange& files,
-    std::chrono::system_clock::time_point timestamp) {
+auto CommitHistory::append(std::string message, const FileRecordRange& files,
+    std::chrono::system_clock::time_point timestamp) -> CommitId{
     const CommitId parent_id = impl_ && impl_->head ? impl_->head->info.id : CommitId{};
     return append(std::move(message), files, parent_id, timestamp);
 }
 
-CommitId CommitHistory::append(
+auto CommitHistory::append(
     std::string message,
     const FileRecordRange& files,
     const CommitId& parent_id,
     std::chrono::system_clock::time_point timestamp,
-    const CommitId& requested_id) {
+    const CommitId& requested_id)
+    -> CommitId {
     if (message.empty()) throw std::invalid_argument("commit message must not be empty");
     if (!impl_) impl_ = std::make_unique<Impl>();
 
@@ -200,21 +201,22 @@ CommitId CommitHistory::append(
     return id;
 }
 
-std::optional<CommitInfo> CommitHistory::find(const CommitId& id) const {
+auto CommitHistory::find(const CommitId& id) const -> std::optional<CommitInfo> {
     if (!impl_) return std::nullopt;
     const auto* node = find_node(impl_->head, id);
     if (!node) return std::nullopt;
     return node->info;
 }
 
-std::optional<CommitInfo> CommitHistory::head() const {
+auto CommitHistory::head() const -> std::optional<CommitInfo> {
     if (!impl_ || !impl_->head) return std::nullopt;
     return impl_->head->info;
 }
 
-bool CommitHistory::for_each_parent(
+auto CommitHistory::for_each_parent(
     const CommitId& start_id,
-    const std::function<bool(const CommitInfo&)>& visitor) const {
+    const std::function<bool(const CommitInfo&)>& visitor) 
+    const -> bool {
     if (!visitor) throw std::invalid_argument("commit visitor must not be empty");
     if (!impl_) return start_id.empty();
 
@@ -231,9 +233,10 @@ bool CommitHistory::for_each_parent(
     return true;
 }
 
-bool CommitHistory::for_each_file(
+auto CommitHistory::for_each_file(
     const CommitId& id,
-    const std::function<void(const FileRecord&)>& visitor) const {
+    const std::function<void(const FileRecord&)>& visitor) 
+    const -> bool {
     if (!visitor) throw std::invalid_argument("file visitor must not be empty");
     if (!impl_) return false;
     const auto* node = find_node(impl_->head, id);
@@ -243,17 +246,17 @@ bool CommitHistory::for_each_file(
     return true;
 }
 
-std::size_t CommitHistory::size() const noexcept {
+auto CommitHistory::size() const noexcept -> std::size_t{
     return impl_ ? impl_->count : 0;
 }
-bool CommitHistory::empty() const noexcept { return size() == 0; }
+auto CommitHistory::empty() const noexcept -> bool { return size() == 0; }
 
 Branch::Branch(BranchName name, CommitId tip_id)
     : name_(std::move(name)), tip_id_(std::move(tip_id)) {
     if (!valid_branch_name(name_))
         throw std::invalid_argument("branch name must use letters, digits, '_' or '-'");
 }
-const BranchName& Branch::name() const noexcept { return name_; }
-const CommitId& Branch::tip_id() const noexcept { return tip_id_; }
+auto Branch::name() const noexcept -> const BranchName& { return name_; }
+auto Branch::tip_id() const noexcept -> const CommitId& { return tip_id_; }
 void Branch::set_tip(CommitId tip_id) { tip_id_ = std::move(tip_id); }
 } // namespace minigit

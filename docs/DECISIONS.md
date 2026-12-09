@@ -6,6 +6,7 @@ Record decisions that affect architecture, persistence, public interfaces or cro
 
 - **Proposed:** Needs discussion.
 - **Accepted:** Both members agreed.
+- **Member A-agreed:** Amin's position; not jointly accepted until Member B confirms.
 - **Superseded:** Replaced by a later decision.
 
 ---
@@ -146,6 +147,43 @@ A working snapshot captures the intended working files and staging queue, but ne
 ### Consequences
 
 Path validation and restoration must prevent writes outside the repository root. Stash pop removes its stack entry only after successful restoration.
+
+---
+
+## D-008 — Counter-style commit IDs
+
+**Status:** Member A-agreed — not jointly accepted
+**Owner:** Amin
+
+### Decision
+
+Use counter-style commit IDs such as `c1`, `c2`, and `c3`. These are commit identifiers only; they are separate from any hash used to name stored file contents.
+
+### Consequences
+
+- Persist loaded IDs and ensure newly generated IDs do not collide after restart.
+- Persist the next counter value or derive it safely from the loaded IDs.
+- Do not describe this as a team-wide decision until Member B confirms.
+
+---
+
+## D-009 — SHA-256 names for stored file contents
+
+**Status:** Member A-agreed — not jointly accepted
+**Owner:** Amin
+
+### Decision
+
+Name each stored file-content payload using the lowercase hexadecimal SHA-256 digest of its raw bytes, followed by `.bin`, for example `files/<sha256>.bin`. Keep commit IDs counter-style. Commit metadata maps each repository-relative path to its content digest.
+
+This is a hash of the raw file bytes, not a Git-compatible object ID. With the proposed per-commit `files/` directories, this naming does not deduplicate content across different commits.
+
+### Consequences
+
+- Store the payload bytes unchanged; `.bin` is only a storage filename convention.
+- Use the same precisely defined checksum algorithm wherever staging and repository code compare file contents.
+- Do not describe this as a team-wide decision until Member B confirms.
+- Update the shared interface contract and tests after the decision is confirmed jointly.
 
 ---
 

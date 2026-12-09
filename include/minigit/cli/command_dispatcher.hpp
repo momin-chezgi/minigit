@@ -29,7 +29,7 @@ public:
     /**
      * @brief Dispatch one CLI invocation.
      * @param argc Argument count including executable name.
-     * @param argv Process argument vector.
+     * @param argv Process argument array.
      * @param output Standard output stream.
      * @param error Standard error stream.
      * @return Zero on success; nonzero for syntax or operation errors.

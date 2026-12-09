@@ -5,7 +5,7 @@ STACK_INC  = src/stash/detail
 COMMON_INC = test
 RM        = del /F /Q
 
-.PHONY: all test_stack test_queue test_sort test_commit_repository test_sha256 test_repository_storage header-check module-check run clean
+.PHONY: all test_stack test_queue test_sort test_commit_repository test_sha256 test_repository_storage test_repository_persistence header-check module-check run clean
 
 all: test_stack test_queue test_sort test_commit_repository header-check module-check minigit
 
@@ -13,6 +13,9 @@ test_sha256: test/test_sha256.cpp src/repository/detail/sha256.cpp
 	$(CXX) $(CXXFLAGS) $^ -o $@ $(LDLIBS)
 
 test_repository_storage: test/test_repository_storage.cpp src/repository/detail/repository_storage.cpp src/repository/detail/sha256.cpp
+	$(CXX) $(CXXFLAGS) $^ -o $@ $(LDLIBS)
+
+test_repository_persistence: test/test_repository_persistence.cpp src/model/commit_branch.cpp src/repository/repository.cpp src/repository/detail/repository_storage.cpp src/repository/detail/sha256.cpp
 	$(CXX) $(CXXFLAGS) $^ -o $@ $(LDLIBS)
 
 test_stack: test/test_stack.cpp $(STACK_INC)/stack.h test/common.h

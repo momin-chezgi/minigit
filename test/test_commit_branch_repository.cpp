@@ -2,6 +2,8 @@
 #include "minigit/repository/repository.hpp"
 
 #include <cassert>
+#include <chrono>
+#include <filesystem>
 #include <stdexcept>
 #include <utility>
 
@@ -118,7 +120,27 @@ int main() {
     assigned = std::move(moved);
     assert(assigned.size() == 3 && moved.empty());
 
-    Repository repository(".");
+    const auto temp = std::filesystem::temp_directory_path() /
+                      ("minigit-lifecycle-" + std::to_string(
+                          std::chrono::steady_clock::now().time_since_epoch().count()));
+    std::filesystem::create_directories(temp);
+    assert(Repository::init(temp));
+    assert(!Repository::init(temp));
+    assert(Repository::is_initialized(temp));
+    Repository repository(temp);
+    assert(repository.current_branch() == "main");
+    assert(repository.current_tip().empty());
+
+    bool uninitialized_rejected = false;
+    const auto uninitialized = temp / "uninitialized";
+    std::filesystem::create_directory(uninitialized);
+    try {
+        Repository invalid(uninitialized);
+    } catch (const std::runtime_error&) {
+        uninitialized_rejected = true;
+    }
+    assert(uninitialized_rejected);
+
     assert(repository.current_branch() == "main" && repository.current_tip().empty());
     OneFile staged({"tracked.txt", 7, "checksum"});
     const auto commit = repository.commit_staged("snapshot", staged);
@@ -175,4 +197,6 @@ int main() {
     try { repository.checkout("missing"); }
     catch (const std::out_of_range&) { missing_checkout_rejected = true; }
     assert(missing_checkout_rejected && repository.current_tip() == tip_before_checkout);
+
+    std::filesystem::remove_all(temp);
 }

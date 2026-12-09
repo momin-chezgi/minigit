@@ -24,8 +24,8 @@ test_queue: test/test_queue.cpp test/common.h
 test_sort: test/test_sort.cpp test/common.h
 	$(CXX) $(CXXFLAGS) -I$(COMMON_INC) $< -o $@
 
-test_commit_repository: test/test_commit_branch_repository.cpp src/model/commit_branch.cpp src/repository/repository.cpp
-	$(CXX) $(CXXFLAGS) $^ -o $@
+test_commit_repository: test/test_commit_branch_repository.cpp src/model/commit_branch.cpp src/repository/repository.cpp src/repository/detail/repository_storage.cpp src/repository/detail/sha256.cpp
+	$(CXX) $(CXXFLAGS) $^ -o $@ $(LDLIBS)
 
 minigit: main.cpp
 	$(CXX) $(CXXFLAGS) main.cpp -o minigit

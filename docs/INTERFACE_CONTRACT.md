@@ -74,9 +74,9 @@ The existing Repository public API includes:
 - If commit creation or persistence fails, staging must remain available.
 - Repository visitors expose values; they do not expose private linked-list nodes.
 
-### Member A proposal — staged-file consistency (pending joint confirmation)
+### Staged-file consistency
 
-For the MVP, Amin proposes that StagingArea records path, size and the SHA-256 digest of the raw file bytes at `add`. At commit time, Repository reads each file below the working root and verifies that its current size and digest match the staged record. If they differ, commit fails and the user must stage it again. Member B must confirm this shared checksum contract before it is treated as accepted.
+StagingArea records path, size and the 16-character lowercase FNV-1a 64 checksum of the raw file bytes at `add`. At commit time, Repository reads each file below the working root and verifies that its current size and checksum match the staged record. If they differ, commit fails and the user must stage it again.
 
 This avoids silently committing bytes different from the version that was staged while keeping file bytes out of the public FileRecord value.
 
@@ -118,11 +118,12 @@ Member A owns persistence for:
 
 - Commit IDs use the counter style (`c1`, `c2`, ...), distinct from content hashes.
 - Each commit has versioned metadata mapping repository-relative paths to stored payloads.
-- Payloads are stored unchanged under `commits/<commit-id>/files/<lowercase-sha256>.bin`, where the digest is SHA-256 of the raw payload bytes.
-- The same SHA-256 digest is proposed for the staged-file checksum, so staging and repository validation use identical bytes and algorithm.
+- The config identifies the digest algorithm as `payload-digest fnv1a-64`.
+- Payloads are stored unchanged under `commits/<commit-id>/files/<16-character-fnv1a-digest>.bin`, where the digest is FNV-1a 64 of the raw payload bytes.
+- The same 16-character lowercase FNV-1a 64 digest is used for the staged-file checksum, so staging and repository validation use identical bytes and algorithm.
 - Payloads remain per-commit snapshots; shared blob storage and cross-commit deduplication are not included.
 
-The exact metadata encoding and atomic state publication strategy are implemented and tested. The SHA-256 staging checksum remains pending Member B confirmation before it is a jointly accepted shared format.
+The exact metadata encoding and atomic state publication strategy are implemented and tested. Repositories using the legacy SHA-256 format are unsupported and are rejected; there is no automatic migration.
 
 ### Staging
 

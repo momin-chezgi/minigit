@@ -86,7 +86,7 @@ Examples:
 
 ## 6. Persistence layout
 
-The repository root contains `.minigit/`. Member A implements this versioned, file-based layout; Member B's checksum contract remains subject to confirmation.
+The repository root contains `.minigit/`. Member A implements this versioned, file-based layout, and the shared staging/repository checksum contract uses FNV-1a 64.
 
 ```text
 .minigit/
@@ -96,15 +96,15 @@ The repository root contains `.minigit/`. Member A implements this versioned, fi
 │   └── <commit-id>/
 │       ├── metadata
 │       └── files/
-│           └── <lowercase-sha256>.bin
+│           └── <16-character-fnv1a-digest>.bin
 └── tmp/
 ```
 
-The proposal uses counter-style commit IDs such as `c1` and `c2`; these are distinct from file-content digests. Each commit's versioned metadata maps repository-relative paths to files named by the lowercase SHA-256 digest of their raw bytes. The payload bytes are stored unchanged. With per-commit `files/` directories, this does not deduplicate identical content across commits.
+The repository uses counter-style commit IDs such as `c1` and `c2`; these are distinct from file-content digests. Its config declares `payload-digest fnv1a-64`. Each commit's versioned metadata maps repository-relative paths to files named by the 16-character lowercase FNV-1a 64 digest of their raw bytes. The payload bytes are stored unchanged. With per-commit `files/` directories, this does not deduplicate identical content across commits.
 
 Stable IDs, not memory addresses, are persisted for commits and branch references. Full file snapshots are proposed for the MVP. Delta storage, merge DAGs and garbage collection are outside the MVP.
 
-A `FileRecord` currently contains a repository-relative path, size and checksum; it does not contain file bytes. Amin proposes that staging record the SHA-256 digest of raw file bytes and that commit creation verify the current file matches that digest before storing its bytes. If a staged file has changed since `add`, commit would fail and ask the user to stage it again. This checksum behavior is pending Member B's confirmation.
+A `FileRecord` contains a repository-relative path, size and checksum; it does not contain file bytes. Staging records a 16-character lowercase FNV-1a 64 checksum of raw file bytes, and commit creation verifies the current file matches that checksum before storing its bytes. If a staged file has changed since `add`, commit fails and asks the user to stage it again.
 
 The `.minigit` directory must never be included in working-tree or stash snapshots.
 

@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-09
 **Scope:** Member A's repository persistence work, including checkout
-**Status:** Design approved by Amin (Member A); shared checksum and format details remain subject to Member B confirmation
+**Status:** Implemented using the accepted FNV-1a 64 format
 
 ## Goals
 
@@ -30,18 +30,18 @@ Staging queue serialization, stash/undo persistence, sorting, CLI integration, d
 │   └── c1/
 │       ├── metadata
 │       └── files/
-│           └── <lowercase-sha256>.bin
+│           └── <16-character-fnv1a-digest>.bin
 └── tmp/
 ```
 
-`config`, `state`, and each commit's `metadata` begin with a format-version marker. `config` then identifies the counter-style commit ID format and SHA-256 payload digest algorithm. The `state` fields appear in this order:
+`config`, `state`, and each commit's `metadata` begin with a format-version marker. `config` then identifies the counter-style commit ID format and the `payload-digest fnv1a-64` algorithm. The `state` fields appear in this order:
 
 1. The active branch name (HEAD).
 2. The next repository-local commit counter.
 3. A branch count, followed by branch names and tip IDs in branch creation order.
 4. A commit count, followed by commit IDs in creation order, with parents appearing before children.
 
-Each commit's `metadata` stores its ID, parent ID, timestamp, message, a file count, and that many complete snapshot entries, in that order. Every snapshot entry stores a repository-relative path, byte size, and lowercase SHA-256 digest. Its payload is stored unchanged at `files/<digest>.bin`. Identical payloads within one commit may share a file; each commit has its own files directory, so this design does not deduplicate across commits.
+Each commit's `metadata` stores its ID, parent ID, timestamp, message, a file count, and that many complete snapshot entries, in that order. Every snapshot entry stores a repository-relative path, byte size, and 16-character lowercase FNV-1a 64 digest. Its payload is stored unchanged at `files/<digest>.bin`. Identical payloads within one commit may share a file; each commit has its own files directory, so this design does not deduplicate across commits.
 
 Metadata is versioned text. Variable-length strings are encoded as a decimal byte length, newline, exactly that many UTF-8 bytes, and a terminating newline. This allows paths and messages to contain whitespace, delimiters, and newlines without ambiguous splitting. Counts and numeric values are decimal. Timestamps are signed nanoseconds since the Unix epoch. Readers reject truncated fields, invalid lengths, invalid UTF-8, and non-whitespace trailing data. Payload bytes are not compressed or interpreted as text.
 
@@ -49,7 +49,7 @@ Metadata is versioned text. Variable-length strings are encoded as a decimal byt
 
 Commit IDs remain counter-style (`c1`, `c2`, ...). The next value is repository-local and persisted in `state`; loading verifies it is greater than every persisted counter-style ID so a new ID cannot collide after restart.
 
-SHA-256 is separate from commit IDs. Use OpenSSL EVP to hash the raw file bytes. The lowercase hexadecimal digest is both the payload filename and the proposed `FileRecord::checksum`. Amin (Member A) approves this approach; Member B must confirm the shared staging/repository checksum contract before it is treated as a team-wide decision.
+FNV-1a 64 is separate from commit IDs. Hash the raw file bytes with the shared FNV-1a helper. The 16-character lowercase hexadecimal digest is both the payload filename and the `FileRecord::checksum`; StagingArea and Repository use this same checksum contract. The config marker is `payload-digest fnv1a-64`. Legacy SHA-256 repositories are unsupported and are rejected rather than migrated.
 
 ## Initialization and loading
 
@@ -64,7 +64,7 @@ Commits are loaded in creation order using their persisted IDs and explicit pare
 `commit_staged(message, staged_files)` remains an in-memory operation:
 
 1. Validate every staged path and change.
-2. For each upsert, read the current file below the working root and verify its size and SHA-256 against the staged record.
+2. For each upsert, read the current file below the working root and verify its size and FNV-1a 64 checksum against the staged record.
 3. Copy the parent snapshot's private path-to-content mapping, apply upserts and removals, and append the commit with its explicit parent and repository-local ID.
 4. Retain the complete snapshot bytes in repository-private state for `save()` and checkout.
 
@@ -109,7 +109,7 @@ Focused tests will cover:
 - Init, repeated init, initialized-state detection, and construction of an empty initialized repository.
 - Commit save/reload of IDs, messages, timestamps, parent relationships, full snapshots, branches, HEAD, and the next counter value.
 - A fresh process loading state created by an earlier process.
-- Empty, text, binary, and nested-path files; known SHA-256 vectors; and payload size/hash verification.
+- Empty, text, binary, and nested-path files; known FNV-1a 64 vectors; and payload size/hash verification.
 - Rejection of malformed, truncated, unsupported, or inconsistent metadata and missing/corrupt payloads.
 - A failed save leaving the previous on-disk catalog loadable and the in-memory commit retryable.
 - Checkout moving the active branch tip and restoring exact bytes.

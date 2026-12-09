@@ -6,12 +6,12 @@
 
 **Architecture:** Add a private repository-storage component that encodes versioned text metadata and per-commit raw payload files. `Repository` owns an in-memory model plus full snapshot bytes, delegates disk transactions to the storage component, and publishes one root state manifest last. Checkout preflights conflicts, prepares backups and target files, restores the working tree, and persists the new branch tip with rollback on failure.
 
-**Tech Stack:** C++17, `std::filesystem`, OpenSSL EVP SHA-256, Makefile, assertion-based C++ tests.
+**Tech Stack:** C++17, `std::filesystem`, FNV-1a 64, Makefile, assertion-based C++ tests.
 
 ## Global Constraints
 
 - Persist repository metadata and file payloads only inside `.minigit`.
-- Commit IDs are counter-style (`c1`, `c2`, ...); SHA-256 is only for raw file bytes and payload names.
+- Commit IDs are counter-style (`c1`, `c2`, ...); FNV-1a 64 is only for raw file bytes and payload names.
 - `save()` is the explicit persistence boundary; the destructor does not save.
 - Save must publish the new state atomically without replacing valid on-disk state with partial state.
 - Store complete snapshots; do not add compression, delta storage, SQL, merge, or cross-commit blob deduplication.
@@ -26,23 +26,23 @@
 
 | File | Responsibility |
 |---|---|
-| `src/repository/detail/sha256.hpp` | Private SHA-256 function declaration. |
-| `src/repository/detail/sha256.cpp` | OpenSSL EVP hashing and lowercase hex formatting. |
+| `src/repository/detail/fnv1a.hpp` | Private FNV-1a 64 function declaration. |
+| `src/repository/detail/fnv1a.cpp` | FNV-1a 64 hashing and lowercase hex formatting. |
 | `src/repository/detail/repository_storage.hpp` | Private persistence value types and storage API. |
 | `src/repository/detail/repository_storage.cpp` | Versioned metadata codec, validation, initialization, load, and atomic save. |
 | `src/repository/repository.cpp` | Repository lifecycle, in-memory snapshot composition, branch/ID state, and checkout transaction. |
 | `include/minigit/repository/repository.hpp` | Update constructor, init, save, and checkout API documentation to match Phase 2. |
-| `test/test_sha256.cpp` | Known-vector and binary-input hash tests. |
+| `test/test_fnv1a.cpp` | Known-vector and binary-input hash tests. |
 | `test/test_repository_storage.cpp` | Storage-format, corruption, and atomic-publication tests. |
 | `test/test_commit_branch_repository.cpp` | Adapt existing Repository tests to initialized temporary repositories and real file bytes; retain CommitHistory tests. |
 | `test/test_repository_persistence.cpp` | Public API round trips, checkout behavior, and a fresh-process reload check. |
-| `Makefile` | Link `libcrypto`, compile new modules, and run the new targeted tests. |
-| `docs/ARCHITECTURE.md` | Record the implemented Member A format while keeping Member B's checksum confirmation explicit. |
-| `docs/INTERFACE_CONTRACT.md` | Update only Member A's implemented persistence details; do not mark shared checksum behavior jointly accepted without Member B confirmation. |
+| `Makefile` | Compile the hash and persistence modules and run the new targeted tests. |
+| `docs/ARCHITECTURE.md` | Record the implemented repository format and shared FNV-1a checksum contract. |
+| `docs/INTERFACE_CONTRACT.md` | Record the implemented persistence details and shared FNV-1a checksum contract. |
 
 ## Private Interfaces
 
-Add these declarations to `src/repository/detail/sha256.hpp`:
+Add these declarations to `src/repository/detail/fnv1a.hpp`:
 
 ```cpp
 #pragma once
@@ -52,7 +52,7 @@ Add these declarations to `src/repository/detail/sha256.hpp`:
 
 namespace minigit::repository_detail {
 
-std::string sha256_hex(std::string_view bytes);
+std::string fnv1a_hex(std::string_view bytes);
 
 } // namespace minigit::repository_detail
 ```
@@ -97,94 +97,77 @@ void save(
 } // namespace minigit::repository_detail
 ```
 
-`StoredCommit::files` is a complete snapshot, not an incremental change list. Every stored `FileRecord` has `change == FileRecord::Change::upsert`, and its checksum is the lowercase SHA-256 digest of `StoredFile::bytes`.
+`StoredCommit::files` is a complete snapshot, not an incremental change list. Every stored `FileRecord` has `change == FileRecord::Change::upsert`, and its checksum is the lowercase FNV-1a 64 digest of `StoredFile::bytes`.
 
-## Task 1: Add OpenSSL SHA-256 Utility
+## Task 1: Add FNV-1a 64 Utility
 
 **Files:**
-- Create: `src/repository/detail/sha256.hpp`
-- Create: `src/repository/detail/sha256.cpp`
-- Create: `test/test_sha256.cpp`
+- Create: `src/repository/detail/fnv1a.hpp`
+- Create: `src/repository/detail/fnv1a.cpp`
+- Create: `test/test_fnv1a.cpp`
 - Modify: `Makefile`
 
 **Interfaces:**
-- Produces `minigit::repository_detail::sha256_hex(std::string_view) -> std::string`.
-- Returns exactly 64 lowercase hexadecimal characters for SHA-256.
-- Throws `std::runtime_error` if OpenSSL cannot allocate or complete the digest operation.
+- Produces `minigit::repository_detail::fnv1a_hex(std::string_view) -> std::string`.
+- Returns exactly 16 lowercase hexadecimal characters for FNV-1a 64.
 
 - [ ] **Step 1: Write failing digest-vector tests**
 
-Add assertions for the empty string, `"abc"`, and a three-byte string containing a zero byte. Use these known results:
+Add assertions for the empty string, `"abc"`, `"hello"`, and a three-byte string containing a zero byte. Use these known results:
 
 ```cpp
-assert(sha256_hex("") ==
-       "e3b0c44298fc1c149afbf4c8996fb924"
-       "27ae41e4649b934ca495991b7852b855");
-assert(sha256_hex("abc") ==
-       "ba7816bf8f01cfea414140de5dae2223"
-       "b00361a396177a9cb410ff61f20015ad");
-assert(sha256_hex(std::string("a\0b", 3)).size() == 64);
+assert(fnv1a_hex("") ==
+       "cbf29ce484222325");
+assert(fnv1a_hex("abc") ==
+       "e71fa2190541574b");
+assert(fnv1a_hex("hello") ==
+       "a430d84680aabd0b");
+assert(fnv1a_hex(std::string("a\0b", 3)).size() == 16);
 ```
 
 - [ ] **Step 2: Run the new test target and confirm it fails to compile**
 
-Add `LDLIBS ?= -lcrypto` and a `test_sha256` Makefile target that compiles `test/test_sha256.cpp` with `src/repository/detail/sha256.cpp` and links `$(LDLIBS)`.
+Add a `test_fnv1a` Makefile target that compiles `test/test_fnv1a.cpp` with `src/repository/detail/fnv1a.cpp`; no external hash library is required.
 
-Run: `make test_sha256`
+Run: `make test_fnv1a`
 
-Expected: compilation fails because the SHA-256 header/source do not exist yet.
+Expected: compilation fails because the FNV-1a 64 header/source do not exist yet.
 
-- [ ] **Step 3: Implement the OpenSSL EVP digest**
+- [ ] **Step 3: Implement FNV-1a 64**
 
-Use `EVP_MD_CTX_new`, `EVP_DigestInit_ex(..., EVP_sha256(), ...)`, `EVP_DigestUpdate`, and `EVP_DigestFinal_ex`. Manage `EVP_MD_CTX` with a `std::unique_ptr` custom deleter; convert each output byte to two lowercase hex digits. Check each OpenSSL return value and throw on failure. Do not use deprecated low-level SHA functions.
-
-The implementation must follow this byte-preserving shape:
+Use the 64-bit FNV-1a offset basis `14695981039346656037ULL` and prime
+`1099511628211ULL`. Interpret each input byte as `unsigned char`, XOR it into the
+hash, and multiply by the prime. Format the result as exactly 16 lowercase
+hexadecimal characters:
 
 ```cpp
-struct EvpContextDeleter {
-    void operator()(EVP_MD_CTX* context) const noexcept {
-        EVP_MD_CTX_free(context);
+std::string fnv1a_hex(std::string_view bytes) {
+    std::uint64_t hash = 14695981039346656037ULL;
+    for (unsigned char byte : bytes) {
+        hash ^= byte;
+        hash *= 1099511628211ULL;
     }
-};
-
-std::string sha256_hex(std::string_view bytes) {
-    std::unique_ptr<EVP_MD_CTX, EvpContextDeleter> context(EVP_MD_CTX_new());
-    if (!context)
-        throw std::runtime_error("unable to allocate SHA-256 context");
-    if (EVP_DigestInit_ex(context.get(), EVP_sha256(), nullptr) != 1 ||
-        (!bytes.empty() &&
-         EVP_DigestUpdate(context.get(), bytes.data(), bytes.size()) != 1))
-        throw std::runtime_error("unable to compute SHA-256");
-
-    unsigned char digest[EVP_MAX_MD_SIZE];
-    unsigned int digest_size = 0;
-    if (EVP_DigestFinal_ex(context.get(), digest, &digest_size) != 1)
-        throw std::runtime_error("unable to compute SHA-256");
-
     static constexpr char digits[] = "0123456789abcdef";
-    std::string result;
-    result.reserve(digest_size * 2);
-    for (unsigned int index = 0; index < digest_size; ++index) {
-        result.push_back(digits[digest[index] >> 4]);
-        result.push_back(digits[digest[index] & 0x0f]);
+    std::string result(16, '0');
+    for (std::size_t index = result.size(); index > 0; --index) {
+        result[index - 1] = digits[hash & 0x0f];
+        hash >>= 4;
     }
     return result;
 }
 ```
 
-Include `<memory>`, `<stdexcept>`, and `<openssl/evp.h>` in the implementation file.
-
 - [ ] **Step 4: Run the digest test**
 
-Run: `make test_sha256 && ./test_sha256`
+Run: `make test_fnv1a && ./test_fnv1a`
 
 Expected: the test builds and exits with status 0.
 
 - [ ] **Step 5: Commit the isolated utility**
 
 ```bash
-git add src/repository/detail/sha256.hpp src/repository/detail/sha256.cpp test/test_sha256.cpp Makefile
-git commit -m "feat: add OpenSSL SHA-256 helper" -m "Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>"
+git add src/repository/detail/fnv1a.hpp src/repository/detail/fnv1a.cpp test/test_fnv1a.cpp Makefile
+git commit -m "feat: add FNV-1a 64 helper" -m "Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>"
 ```
 
 ## Task 2: Define and Test the Persistence Metadata Codec
@@ -196,14 +179,14 @@ git commit -m "feat: add OpenSSL SHA-256 helper" -m "Co-authored-by: Copilot <22
 - Modify: `Makefile`
 
 **Interfaces:**
-- Consumes the value types in the Private Interfaces section and `sha256_hex`.
+- Consumes the value types in the Private Interfaces section and `fnv1a_hex`.
 - Produces strict readers/writers for config, state, and per-commit metadata.
 - The state file field order is: version marker, active branch, next ID, branch count and ordered branch records, commit count and ordered commit IDs.
 - Commit metadata field order is: version marker, commit ID, parent ID, timestamp nanoseconds, message, file count, ordered full-snapshot entries.
 
 - [ ] **Step 1: Add round-trip and malformed-input tests**
 
-Create a `RepositoryState` fixture with an unborn `main`, `next_commit_number == 1`, and no commits. Add a committed fixture containing a message with spaces/newline and a file path containing spaces, plus raw bytes containing `'\0'`. Verify `load` returns equal values after writing. Add malformed cases for unsupported version, truncated length-prefixed string, invalid UTF-8, invalid digest, duplicate path, duplicate ID, and trailing non-whitespace data. Add the `test_repository_storage` target with the storage and SHA source files so Step 2 has a target to run.
+Create a `RepositoryState` fixture with an unborn `main`, `next_commit_number == 1`, and no commits. Add a committed fixture containing a message with spaces/newline and a file path containing spaces, plus raw bytes containing `'\0'`. Verify `load` returns equal values after writing. Add malformed cases for unsupported version, legacy SHA-256 config, truncated length-prefixed string, invalid UTF-8, invalid digest, duplicate path, duplicate ID, and trailing non-whitespace data. Add the `test_repository_storage` target with the storage and FNV-1a source files so Step 2 has a target to run.
 
 - [ ] **Step 2: Run the storage test before implementation**
 
@@ -241,14 +224,14 @@ For `read_string`, read one decimal-length line with `std::getline`, parse the e
 
 - [ ] **Step 4: Implement versioned config, state, and commit codecs**
 
-Write explicit version markers for config, root state, and commit metadata. Serialize branches in creation order and commits parent-first. Serialize each full snapshot record as path, decimal byte size, and lowercase SHA-256 digest. Reject duplicate branches, duplicate commits, duplicate paths, unsupported changes, invalid IDs, invalid digests, invalid timestamps, and parent IDs not already loaded.
+Write explicit version markers for config, root state, and commit metadata. Serialize branches in creation order and commits parent-first. Serialize each full snapshot record as path, decimal byte size, and lowercase FNV-1a 64 digest. Reject duplicate branches, duplicate commits, duplicate paths, unsupported changes, invalid IDs, invalid digests, invalid timestamps, and parent IDs not already loaded.
 
 Use these exact headers and field order:
 
 ```text
 MINIGIT-CONFIG 1\n
 counter-id-format 1\n
-payload-digest sha256\n
+payload-digest fnv1a-64\n
 
 MINIGIT-STATE 1\n
 <active branch string>\n
@@ -263,7 +246,7 @@ MINIGIT-COMMIT 1\n
 <timestamp nanoseconds decimal>\n
 <message string>
 <file count decimal>\n
-<path string><size decimal>\n<64-char lowercase digest>\n  repeated file count times
+<path string><size decimal>\n<16-char lowercase digest>\n  repeated file count times
 ```
 
 Each `<string>` uses the byte-length encoding from Step 3. Empty strings are permitted only for an unborn branch tip and a root commit's parent ID. After the declared records, accept only whitespace.
@@ -321,7 +304,7 @@ try {
 
 - [ ] **Step 3: Implement payload validation and loading**
 
-For each state-listed commit, read its metadata and each referenced `files/<digest>.bin` in binary mode. Verify the digest has 64 lowercase hex characters, recompute SHA-256 over the exact bytes, verify byte size, and reject missing, mismatched, or escaping files. Ignore unreferenced commit directories and temporary files.
+For each state-listed commit, read its metadata and each referenced `files/<digest>.bin` in binary mode. Verify the digest has 16 lowercase hex characters, recompute FNV-1a 64 over the exact bytes, verify byte size, and reject missing, mismatched, or escaping files. Ignore unreferenced commit directories and temporary files.
 
 Read payload bytes without text conversion:
 
@@ -333,7 +316,7 @@ std::string bytes(
     std::istreambuf_iterator<char>(input),
     std::istreambuf_iterator<char>());
 if (input.bad() || bytes.size() != stored_file.record.size_bytes ||
-    sha256_hex(bytes) != stored_file.record.checksum)
+    fnv1a_hex(bytes) != stored_file.record.checksum)
     throw std::runtime_error("repository payload validation failed");
 ```
 
@@ -432,7 +415,7 @@ while (*insertion)
 *insertion = node.release();
 ```
 
-Update the existing `test_commit_repository` recipe to compile `src/repository/detail/repository_storage.cpp` and `src/repository/detail/sha256.cpp`, and append `$(LDLIBS)` after the output path so the adapted Repository tests link.
+Update the existing `test_commit_repository` recipe to compile `src/repository/detail/repository_storage.cpp` and `src/repository/detail/fnv1a.cpp`, and and remove external hash-library linkage.
 
 - [ ] **Step 5: Run lifecycle and existing model tests**
 
@@ -457,7 +440,7 @@ git commit -m "feat: load initialized repositories" -m "Co-authored-by: Copilot 
 
 **Interfaces:**
 - `commit_staged(message, staged_files)` remains in-memory and returns a repository-local `cN`.
-- Upserts read actual worktree bytes and compare size plus SHA-256 with the staged `FileRecord`.
+- Upserts read actual worktree bytes and compare size plus FNV-1a 64 with the staged `FileRecord`.
 - Removals do not read a worktree file.
 - `save()` serializes all commits, branch tips, active branch, and next ID counter.
 - `find_commit(id)` returns a pointer to a stored commit or null for the empty parent.
@@ -465,7 +448,7 @@ git commit -m "feat: load initialized repositories" -m "Co-authored-by: Copilot 
 
 - [ ] **Step 1: Add failing public API tests**
 
-Use real temporary files and SHA-256 values. Test a root commit, inherited file, modified upsert, removal, branch creation/switching, save, destruction, and reload. Assert restored IDs, parents, timestamps, branch tips, active branch, file metadata, and exact file bytes. Add a `test_repository_persistence` target compiling the test, model, Repository, storage, and SHA sources, linked with `$(LDLIBS)`.
+Use real temporary files and FNV-1a 64 values. Test a root commit, inherited file, modified upsert, removal, branch creation/switching, save, destruction, and reload. Assert restored IDs, parents, timestamps, branch tips, active branch, file metadata, and exact file bytes. Add a `test_repository_persistence` target compiling the test, model, Repository, storage, and FNV-1a sources, without external hash-library linkage.
 
 - [ ] **Step 2: Run the persistence test before implementation**
 
@@ -488,7 +471,7 @@ Add `find_commit(const CommitId&) const -> const StoredCommit*`; it returns `nul
 
 - [ ] **Step 4: Implement exception-safe `commit_staged()`**
 
-Copy the parent `StoredCommit` snapshot, apply each staged upsert/removal, validate each upsert's actual bytes, and recompute size/SHA-256. Build a full-snapshot `FileRecordRange` and append to a temporary stored commit using the explicit-parent `CommitHistory::append` overload. If the history append throws, remove the prepared stored commit and leave branch tip/counter unchanged. After all throwing operations succeed, advance the active tip and next counter.
+Copy the parent `StoredCommit` snapshot, apply each staged upsert/removal, validate each upsert's actual bytes, and recompute size/FNV-1a 64. Build a full-snapshot `FileRecordRange` and append to a temporary stored commit using the explicit-parent `CommitHistory::append` overload. If the history append throws, remove the prepared stored commit and leave branch tip/counter unchanged. After all throwing operations succeed, advance the active tip and next counter.
 
 Use a prepare-then-publish sequence. `snapshot_with_changes(parent, message, staged_files, id, timestamp)` returns a complete `StoredCommit`, reading and validating each upsert before it returns:
 
@@ -657,7 +640,7 @@ git commit -m "feat: restore commit snapshots on checkout" -m "Co-authored-by: C
 
 **Interfaces:**
 - The persistence test executable supports a child verification mode that opens a repository created by a separate process.
-- Makefile test targets link `-lcrypto`; `module-check` includes both repository detail translation units.
+- Makefile test targets use the FNV-1a and storage translation units without external hash-library linkage.
 
 - [ ] **Step 1: Add a fresh-process reload test**
 
@@ -679,21 +662,19 @@ int main(int argc, char** argv) {
 
 - [ ] **Step 2: Add new test targets to Makefile**
 
-Add `test_sha256`, `test_repository_storage`, and `test_repository_persistence` to `.PHONY`, `all`, and `run`. Ensure `LDLIBS ?= -lcrypto` is defined once and link `$(LDLIBS)` to targets using OpenSSL. Add `src/repository/detail/sha256.cpp` and `repository_storage.cpp` to the appropriate compile recipes and `module-check`.
+Add `test_fnv1a`, `test_repository_storage`, and `test_repository_persistence` to `.PHONY`, `all`, and `run`. Remove `LDLIBS` and all external hash-library linkage. Add `src/repository/detail/fnv1a.cpp` and `repository_storage.cpp` to the appropriate compile recipes and `module-check`.
 
 Use these recipes, retaining the existing test target dependencies:
 
 ```make
-LDLIBS ?= -lcrypto
+test_fnv1a: test/test_fnv1a.cpp src/repository/detail/fnv1a.cpp
+	$(CXX) $(CXXFLAGS) $^ -o $@
 
-test_sha256: test/test_sha256.cpp src/repository/detail/sha256.cpp
-	$(CXX) $(CXXFLAGS) $^ -o $@ $(LDLIBS)
+test_repository_storage: test/test_repository_storage.cpp src/repository/detail/repository_storage.cpp src/repository/detail/fnv1a.cpp
+	$(CXX) $(CXXFLAGS) $^ -o $@
 
-test_repository_storage: test/test_repository_storage.cpp src/repository/detail/repository_storage.cpp src/repository/detail/sha256.cpp
-	$(CXX) $(CXXFLAGS) $^ -o $@ $(LDLIBS)
-
-test_repository_persistence: test/test_repository_persistence.cpp src/model/commit_branch.cpp src/repository/repository.cpp src/repository/detail/repository_storage.cpp src/repository/detail/sha256.cpp
-	$(CXX) $(CXXFLAGS) $^ -o $@ $(LDLIBS)
+test_repository_persistence: test/test_repository_persistence.cpp src/model/commit_branch.cpp src/repository/repository.cpp src/repository/detail/repository_storage.cpp src/repository/detail/fnv1a.cpp
+	$(CXX) $(CXXFLAGS) $^ -o $@
 ```
 
 - [ ] **Step 3: Run targeted and project checks**
@@ -701,8 +682,8 @@ test_repository_persistence: test/test_repository_persistence.cpp src/model/comm
 Run:
 
 ```bash
-make test_sha256 test_repository_storage test_commit_repository test_repository_persistence header-check module-check
-./test_sha256
+make test_fnv1a test_repository_storage test_commit_repository test_repository_persistence header-check module-check
+./test_fnv1a
 ./test_repository_storage
 ./test_commit_repository
 ./test_repository_persistence
@@ -712,7 +693,7 @@ Expected: all commands exit with status 0. If a compile or test fails, fix the r
 
 - [ ] **Step 4: Update documentation without implying joint checksum agreement**
 
-Update `ARCHITECTURE.md` with the implemented on-disk layout and atomic publication behavior. Update `INTERFACE_CONTRACT.md` with the Repository persistence behavior and retain an explicit note that Member B must confirm the shared SHA-256 staging checksum contract. Do not change the decision status to jointly accepted.
+Update `ARCHITECTURE.md` and `INTERFACE_CONTRACT.md` with the implemented on-disk layout and atomic publication behavior, including the accepted shared FNV-1a 64 staging checksum contract. Document rejection of legacy SHA-256 repositories without automatic migration.
 
 - [ ] **Step 5: Review final diff and commit**
 

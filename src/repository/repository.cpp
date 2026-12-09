@@ -11,7 +11,6 @@
 #include <iterator>
 #include <stdexcept>
 #include <utility>
-#include <vector>
 
 namespace minigit {
 namespace {
@@ -36,9 +35,9 @@ struct CheckoutBackup {
 };
 
 struct CheckoutPlan {
-    std::vector<CheckoutWrite> target_files;
-    std::vector<std::filesystem::path> removals;
-    std::vector<CheckoutBackup> backups;
+    repository_detail::ValueList<CheckoutWrite> target_files;
+    repository_detail::ValueList<std::filesystem::path> removals;
+    repository_detail::ValueList<CheckoutBackup> backups;
 };
 
 bool path_is_within(const std::filesystem::path& root,
@@ -68,7 +67,7 @@ struct Repository::Impl {
     CommitHistory history;
     BranchNode* branches = nullptr;
     BranchNode* active = nullptr;
-    std::vector<repository_detail::StoredCommit> commits;
+    repository_detail::ValueList<repository_detail::StoredCommit> commits;
     std::uint64_t next_commit_number = 1;
 
     explicit Impl(std::filesystem::path path,
@@ -79,14 +78,14 @@ struct Repository::Impl {
 
 class SnapshotRange final : public FileRecordRange {
 public:
-    explicit SnapshotRange(const std::vector<repository_detail::StoredFile>& files)
+    explicit SnapshotRange(const repository_detail::ValueList<repository_detail::StoredFile>& files)
         : files_(files) {}
     void for_each(const Visitor& visitor) const override {
         for (const auto& file : files_)
             visitor(file.record);
     }
 private:
-    const std::vector<repository_detail::StoredFile>& files_;
+    const repository_detail::ValueList<repository_detail::StoredFile>& files_;
 };
 
 Repository::Impl::Impl(std::filesystem::path path,
@@ -267,12 +266,10 @@ auto Repository::commit_staged (
                 "file path must be a non-empty repository-relative path");
 
         if (change.change == FileRecord::Change::remove) {
-            prepared.files.erase(
-                std::remove_if(prepared.files.begin(), prepared.files.end(),
-                    [&](const repository_detail::StoredFile& file) {
-                        return file.record.path == change.path;
-                    }),
-                prepared.files.end());
+            prepared.files.erase_if(
+                [&](const repository_detail::StoredFile& file) {
+                    return file.record.path == change.path;
+                });
             return;
         }
 
@@ -309,7 +306,6 @@ auto Repository::commit_staged (
         prepared.files.push_back(std::move(file));
     });
 
-    impl_->commits.reserve(impl_->commits.size() + 1);
     impl_->commits.push_back(prepared);
     try {
         SnapshotRange files(impl_->commits.back().files);

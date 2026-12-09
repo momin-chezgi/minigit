@@ -7,7 +7,6 @@
 #include <limits>
 #include <stdexcept>
 #include <system_error>
-#include <unordered_set>
 #include <cctype>
 
 namespace minigit::repository_detail {
@@ -107,6 +106,13 @@ void reject_trailing(std::istream& in) {
     }
 }
 
+bool contains_string(const ValueList<std::string>& values,
+                     const std::string& value) {
+    for (const auto& item : values)
+        if (item == value) return true;
+    return false;
+}
+
 bool valid_relative_path(const std::string& path) {
     if (path.empty()) return false;
     std::filesystem::path p(path);
@@ -156,17 +162,19 @@ void write_state(std::ostream& out, const RepositoryState& state) {
     write_string(out, state.active_branch);
     out << state.next_commit_number << '\n';
     write_count(out, state.branches.size());
-    std::unordered_set<std::string> branch_names;
+    ValueList<std::string> branch_names;
     for (const auto& branch : state.branches) {
-        ensure(branch_names.insert(branch.name).second, "duplicate branch");
+        ensure(!contains_string(branch_names, branch.name), "duplicate branch");
+        branch_names.push_back(branch.name);
         write_string(out, branch.name);
         write_string(out, branch.tip_id);
     }
     write_count(out, state.commits.size());
-    std::unordered_set<std::string> commit_ids;
+    ValueList<std::string> commit_ids;
     for (const auto& commit : state.commits) {
         ensure(valid_commit_id(commit.info.id), "invalid commit ID");
-        ensure(commit_ids.insert(commit.info.id).second, "duplicate commit ID");
+        ensure(!contains_string(commit_ids, commit.info.id), "duplicate commit ID");
+        commit_ids.push_back(commit.info.id);
         write_string(out, commit.info.id);
     }
 }
@@ -178,22 +186,24 @@ auto read_state(std::istream& in) -> RepositoryState {
     state.next_commit_number = parse_decimal(read_line(in),
         std::numeric_limits<std::uint64_t>::max());
     const auto branch_count = read_count(in);
-    std::unordered_set<std::string> branch_names;
+    ValueList<std::string> branch_names;
     for (std::size_t i = 0; i < branch_count; ++i) {
         BranchInfo branch;
         branch.name = read_string(in);
         branch.tip_id = read_string(in);
-        ensure(!branch.name.empty() && branch_names.insert(branch.name).second,
+        ensure(!branch.name.empty() &&
+               !contains_string(branch_names, branch.name),
                "duplicate or empty branch");
+        branch_names.push_back(branch.name);
         state.branches.push_back(std::move(branch));
     }
     const auto commit_count = read_count(in);
-    std::unordered_set<std::string> commit_ids;
-    state.commits.reserve(commit_count);
+    ValueList<std::string> commit_ids;
     for (std::size_t i = 0; i < commit_count; ++i) {
         const std::string id = read_string(in);
-        ensure(valid_commit_id(id) && commit_ids.insert(id).second,
+        ensure(valid_commit_id(id) && !contains_string(commit_ids, id),
                "invalid or duplicate commit ID");
+        commit_ids.push_back(id);
         StoredCommit commit;
         commit.info.id = id;
         state.commits.push_back(std::move(commit));
@@ -203,7 +213,8 @@ auto read_state(std::istream& in) -> RepositoryState {
     for (const auto& branch : state.branches) {
         if (branch.name == state.active_branch) active_found = true;
         if (!branch.tip_id.empty())
-            ensure(commit_ids.count(branch.tip_id) != 0, "invalid branch reference");
+            ensure(contains_string(commit_ids, branch.tip_id),
+                   "invalid branch reference");
     }
     ensure(active_found, "HEAD names an unknown branch");
     return state;
@@ -225,12 +236,13 @@ void write_commit(const std::filesystem::path& path, const StoredCommit& commit)
     write_string(out, commit.info.message);
     ensure(commit.files.size() <= kMaxCollectionCount, "too many snapshot files");
     write_count(out, commit.files.size());
-    std::unordered_set<std::string> paths;
+    ValueList<std::string> paths;
     for (const auto& file : commit.files) {
         ensure(file.record.change == FileRecord::Change::upsert, "snapshot has remove change");
         ensure(valid_relative_path(file.record.path),
                "invalid snapshot path");
-        ensure(paths.insert(file.record.path).second, "duplicate snapshot path");
+        ensure(!contains_string(paths, file.record.path), "duplicate snapshot path");
+        paths.push_back(file.record.path);
         ensure(file.record.size_bytes <= std::numeric_limits<std::uint64_t>::max(),
                "snapshot size out of range");
         ensure(valid_digest(file.record.checksum), "invalid snapshot digest");
@@ -267,15 +279,15 @@ auto read_commit(const std::filesystem::path& path) -> StoredCommit {
     commit.info.message = read_string(in);
     ensure(!commit.info.message.empty(), "empty commit message");
     const auto file_count = read_count(in);
-    std::unordered_set<std::string> paths;
-    commit.files.reserve(file_count);
+    ValueList<std::string> paths;
     for (std::size_t i = 0; i < file_count; ++i) {
         StoredFile file;
         file.record.change = FileRecord::Change::upsert;
         file.record.path = read_string(in);
         ensure(valid_relative_path(file.record.path) &&
-               paths.insert(file.record.path).second,
+               !contains_string(paths, file.record.path),
                "invalid or duplicate snapshot path");
+        paths.push_back(file.record.path);
         file.record.size_bytes = static_cast<std::size_t>(
             parse_decimal(read_line(in), std::numeric_limits<std::size_t>::max()));
         file.record.checksum = read_line(in);
@@ -316,15 +328,14 @@ auto load(const std::filesystem::path& metadata_directory) -> RepositoryState {
     ensure(static_cast<bool>(state_in), "unable to open repository state");
     RepositoryState state = read_state(state_in);
 
-    std::unordered_set<std::string> loaded_ids;
-    std::vector<StoredCommit> commits;
-    commits.reserve(state.commits.size());
+    ValueList<std::string> loaded_ids;
+    ValueList<StoredCommit> commits;
     for (const auto& placeholder : state.commits) {
         const auto commit_directory = metadata_directory / "commits" / placeholder.info.id;
         StoredCommit commit = read_commit(commit_directory / "metadata");
         ensure(commit.info.id == placeholder.info.id, "commit ID metadata mismatch");
         if (!commit.info.parent_id.empty()) {
-            ensure(loaded_ids.count(commit.info.parent_id) != 0,
+            ensure(contains_string(loaded_ids, commit.info.parent_id),
                    "commit parent is not loaded");
         } else {
             ensure(commits.empty(), "root commit must be first");
@@ -348,7 +359,7 @@ auto load(const std::filesystem::path& metadata_directory) -> RepositoryState {
                    "repository payload validation failed");
             file.bytes = std::move(bytes);
         }
-        loaded_ids.insert(commit.info.id);
+        loaded_ids.push_back(commit.info.id);
         commits.push_back(std::move(commit));
     }
     state.commits = std::move(commits);

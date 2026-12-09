@@ -74,9 +74,9 @@ The existing Repository public API includes:
 - If commit creation or persistence fails, staging must remain available.
 - Repository visitors expose values; they do not expose private linked-list nodes.
 
-### Staged-file consistency decision
+### Member A proposal — staged-file consistency (pending joint confirmation)
 
-For the MVP, StagingArea records path, size and checksum at `add`. At commit time, Repository reads each file below the working root and verifies that its current size and checksum match the staged record. If they differ, commit fails and the user must stage it again.
+For the MVP, Amin proposes that StagingArea records path, size and the SHA-256 digest of the raw file bytes at `add`. At commit time, Repository reads each file below the working root and verifies that its current size and digest match the staged record. If they differ, commit fails and the user must stage it again. Member B must confirm this shared checksum contract before it is treated as accepted.
 
 This avoids silently committing bytes different from the version that was staged while keeping file bytes out of the public FileRecord value.
 
@@ -113,6 +113,16 @@ Member A owns persistence for:
 - Branch name-to-tip references.
 - Commit metadata and stable parent IDs.
 - Per-commit file snapshots containing actual file bytes.
+
+### Member A format proposal — pending joint confirmation
+
+- Commit IDs use the counter style (`c1`, `c2`, ...), distinct from content hashes.
+- Each commit has versioned metadata mapping repository-relative paths to stored payloads.
+- Payloads are stored unchanged under `commits/<commit-id>/files/<lowercase-sha256>.bin`, where the digest is SHA-256 of the raw payload bytes.
+- The same SHA-256 digest is proposed for the staged-file checksum, so staging and repository validation use identical bytes and algorithm.
+- Payloads remain per-commit snapshots in this proposal; shared blob storage and cross-commit deduplication are not included.
+
+These are Amin's proposals, not a jointly accepted format. Confirm them with Member B before treating them as the shared serialization contract. The exact metadata encoding and atomic replacement strategy still need to be specified and tested.
 
 ### Staging
 

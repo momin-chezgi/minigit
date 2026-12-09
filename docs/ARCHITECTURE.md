@@ -86,7 +86,7 @@ Examples:
 
 ## 6. Persistence outline
 
-The repository root contains `.minigit/`. The following is a logical layout proposal; the exact filenames and serialization grammar must be finalized in `docs/INTERFACE_CONTRACT.md`.
+The repository root contains `.minigit/`. The following is Amin's (Member A's) persistence proposal, not a jointly accepted format. Confirm cross-module details with Member B and record the agreement in `docs/INTERFACE_CONTRACT.md` before treating it as the shared contract.
 
 ```text
 .minigit/
@@ -98,14 +98,17 @@ The repository root contains `.minigit/`. The following is a logical layout prop
 │   └── <commit-id>/
 │       ├── metadata
 │       └── files/
+│           └── <lowercase-sha256>.bin
 ├── index
 ├── stash/
 └── undo/
 ```
 
-Stable IDs, not memory addresses, are persisted for commits and branch references. Initial commits may store full file snapshots. Delta storage, merge DAGs and garbage collection are outside the MVP.
+The proposal uses counter-style commit IDs such as `c1` and `c2`; these are distinct from file-content digests. Each commit's versioned metadata maps repository-relative paths to files named by the lowercase SHA-256 digest of their raw bytes. The payload bytes are stored unchanged. With per-commit `files/` directories, this does not deduplicate identical content across commits.
 
-A `FileRecord` currently contains a repository-relative path, size and checksum; it does not contain file bytes. The agreed MVP behavior is that staging records metadata and commit creation reads the file under the repository root, verifies it still matches the staged metadata, and stores the actual bytes in that commit's snapshot. If a staged file has changed since `add`, commit must fail and ask the user to stage it again.
+Stable IDs, not memory addresses, are persisted for commits and branch references. Full file snapshots are proposed for the MVP. Delta storage, merge DAGs and garbage collection are outside the MVP.
+
+A `FileRecord` currently contains a repository-relative path, size and checksum; it does not contain file bytes. Amin proposes that staging record the SHA-256 digest of raw file bytes and that commit creation verify the current file matches that digest before storing its bytes. If a staged file has changed since `add`, commit would fail and ask the user to stage it again. This checksum behavior is pending Member B's confirmation.
 
 The `.minigit` directory must never be included in working-tree or stash snapshots.
 

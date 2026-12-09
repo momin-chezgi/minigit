@@ -41,9 +41,9 @@ The current public interfaces allow the modules to be implemented independently 
 
 FileRecord stores path, size and checksum, not file bytes. A file may change after `add` and before `commit`.
 
-### Proposed decision
+### Member A proposal — pending Member B confirmation
 
-Staging records metadata at `add`. Repository reads the file at commit time and verifies that its current size and checksum match the staged record. If they differ, commit fails and the user must stage the file again.
+Staging records the path, size and SHA-256 digest of the raw file bytes at `add`. Repository reads the file at commit time and verifies that its current size and digest match the staged record. If they differ, commit fails and the user must stage the file again.
 
 ### Rationale
 
@@ -157,7 +157,7 @@ Path validation and restoration must prevent writes outside the repository root.
 
 ### Decision
 
-Use counter-style commit IDs such as `c1`, `c2`, and `c3`. These are commit identifiers only; they are separate from any hash used to name stored file contents.
+Use counter-style commit IDs such as `c1`, `c2`, and `c3`. These are commit identifiers only; they are separate from the SHA-256 digest used to name stored file contents.
 
 ### Consequences
 
@@ -174,7 +174,7 @@ Use counter-style commit IDs such as `c1`, `c2`, and `c3`. These are commit iden
 
 ### Decision
 
-Name each stored file-content payload using the lowercase hexadecimal SHA-256 digest of its raw bytes, followed by `.bin`, for example `files/<sha256>.bin`. Keep commit IDs counter-style. Commit metadata maps each repository-relative path to its content digest.
+Name each stored file-content payload using the lowercase hexadecimal SHA-256 digest of its raw bytes, followed by `.bin`, for example `files/<sha256>.bin`. Keep commit IDs counter-style. Commit metadata maps each repository-relative path to its content digest. Use this same digest as the staged file checksum.
 
 This is a hash of the raw file bytes, not a Git-compatible object ID. With the proposed per-commit `files/` directories, this naming does not deduplicate content across different commits.
 

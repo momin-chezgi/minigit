@@ -12,10 +12,10 @@ all: test_stack test_queue test_sort test_commit_repository test_fnv1a test_repo
 test_fnv1a: test/test_fnv1a.cpp src/repository/detail/fnv1a.cpp
 	$(CXX) $(CXXFLAGS) $^ -o $@
 
-test_repository_storage: test/test_repository_storage.cpp src/repository/detail/repository_storage.cpp src/repository/detail/sha256.cpp
+test_repository_storage: test/test_repository_storage.cpp src/repository/detail/repository_storage.cpp src/repository/detail/fnv1a.cpp
 	$(CXX) $(CXXFLAGS) $^ -o $@ $(LDLIBS)
 
-test_repository_persistence: test/test_repository_persistence.cpp src/model/commit_branch.cpp src/repository/repository.cpp src/repository/detail/repository_storage.cpp src/repository/detail/sha256.cpp
+test_repository_persistence: test/test_repository_persistence.cpp src/model/commit_branch.cpp src/repository/repository.cpp src/repository/detail/repository_storage.cpp src/repository/detail/fnv1a.cpp src/repository/detail/sha256.cpp
 	$(CXX) $(CXXFLAGS) $^ -o $@ $(LDLIBS)
 
 test_stack: test/test_stack.cpp $(STACK_INC)/stack.h test/common.h

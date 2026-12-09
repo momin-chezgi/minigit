@@ -1,5 +1,5 @@
 #include "src/repository/detail/repository_storage.hpp"
-#include "src/repository/detail/sha256.hpp"
+#include "src/repository/detail/fnv1a.hpp"
 
 #include <charconv>
 #include <chrono>
@@ -131,7 +131,7 @@ bool valid_commit_id(const std::string& id) {
 }
 
 bool valid_digest(const std::string& digest) {
-    if (digest.size() != 64) return false;
+    if (digest.size() != 16) return false;
     for (char c : digest)
         if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;
     return true;
@@ -142,7 +142,7 @@ void write_config(const std::filesystem::path& path) {
     ensure(static_cast<bool>(out), "unable to write repository config");
     out << "MINIGIT-CONFIG 1\n";
     out << "counter-id-format 1\n";
-    out << "payload-digest sha256\n";
+    out << "payload-digest fnv1a-64\n";
     ensure(out.good(), "failed to write repository config");
 }
 
@@ -151,7 +151,7 @@ void read_config(const std::filesystem::path& path) {
     ensure(static_cast<bool>(in), "unable to open repository config");
     ensure(read_line(in) == "MINIGIT-CONFIG 1", "unsupported repository config");
     ensure(read_line(in) == "counter-id-format 1", "unsupported commit ID format");
-    ensure(read_line(in) == "payload-digest sha256", "unsupported payload digest");
+    ensure(read_line(in) == "payload-digest fnv1a-64", "unsupported payload digest");
     reject_trailing(in);
 }
 
@@ -246,7 +246,7 @@ void write_commit(const std::filesystem::path& path, const StoredCommit& commit)
         ensure(file.record.size_bytes <= std::numeric_limits<std::uint64_t>::max(),
                "snapshot size out of range");
         ensure(valid_digest(file.record.checksum), "invalid snapshot digest");
-        ensure(file.record.checksum == sha256_hex(file.bytes),
+        ensure(file.record.checksum == fnv1a_hex(file.bytes),
                "snapshot checksum mismatch");
         ensure(file.record.size_bytes == file.bytes.size(),
                "snapshot size mismatch");
@@ -355,7 +355,7 @@ auto load(const std::filesystem::path& metadata_directory) -> RepositoryState {
                               std::istreambuf_iterator<char>());
             ensure(!input.bad(), "failed to read repository payload");
             ensure(bytes.size() == file.record.size_bytes &&
-                   sha256_hex(bytes) == file.record.checksum,
+                   fnv1a_hex(bytes) == file.record.checksum,
                    "repository payload validation failed");
             file.bytes = std::move(bytes);
         }

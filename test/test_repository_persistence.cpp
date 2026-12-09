@@ -1,4 +1,4 @@
-#include "src/repository/detail/sha256.hpp"
+#include "src/repository/detail/fnv1a.hpp"
 #include "minigit/repository/repository.hpp"
 
 #include <cassert>
@@ -43,6 +43,13 @@ int main(int argc, char** argv) {
                           std::chrono::steady_clock::now().time_since_epoch().count()));
     std::filesystem::create_directories(temp);
     assert(Repository::init(temp));
+    {
+        std::ifstream config(temp / ".minigit" / "config", std::ios::binary);
+        std::string config_text((std::istreambuf_iterator<char>(config)),
+                                std::istreambuf_iterator<char>());
+        assert(config_text.find("payload-digest fnv1a-64") != std::string::npos);
+        assert(config_text.find("sha256") == std::string::npos);
+    }
 
     {
         std::ofstream file(temp / "tracked.txt", std::ios::binary);
@@ -52,7 +59,7 @@ int main(int argc, char** argv) {
     OneFile staged({
         "tracked.txt",
         5,
-        sha256_hex("hello"),
+        fnv1a_hex("hello"),
         FileRecord::Change::upsert
     });
     const CommitId root = repository.commit_staged("root", staged);
@@ -67,7 +74,8 @@ int main(int argc, char** argv) {
             ++file_count;
             assert(file.path == "tracked.txt");
             assert(file.size_bytes == 5);
-            assert(file.checksum == sha256_hex("hello"));
+            assert(file.checksum == fnv1a_hex("hello"));
+            assert(file.checksum.size() == 16);
         });
         assert(file_count == 1);
     }
@@ -80,7 +88,7 @@ int main(int argc, char** argv) {
     OneFile wrong({
         "tracked.txt",
         5,
-        sha256_hex("hello"),
+        fnv1a_hex("hello"),
         FileRecord::Change::upsert
     });
     try {
@@ -98,7 +106,7 @@ int main(int argc, char** argv) {
     OneFile second_staged({
         "tracked.txt",
         5,
-        sha256_hex("world"),
+        fnv1a_hex("world"),
         FileRecord::Change::upsert
     });
     {

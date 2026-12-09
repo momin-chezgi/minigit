@@ -1,5 +1,5 @@
 #include "src/repository/detail/repository_storage.hpp"
-#include "src/repository/detail/sha256.hpp"
+#include "src/repository/detail/fnv1a.hpp"
 
 #include <cassert>
 #include <chrono>
@@ -17,6 +17,13 @@ int main() {
     std::filesystem::create_directories(temp);
 
     initialize(temp);
+    {
+        std::ifstream config(temp / "config", std::ios::binary);
+        std::string config_text((std::istreambuf_iterator<char>(config)),
+                                std::istreambuf_iterator<char>());
+        assert(config_text.find("payload-digest fnv1a-64") != std::string::npos);
+        assert(config_text.find("sha256") == std::string::npos);
+    }
     RepositoryState state = load(temp);
     assert(state.active_branch == "main");
     assert(state.next_commit_number == 1);
@@ -35,7 +42,8 @@ int main() {
     file.record.path = "nested file/a.txt";
     file.bytes = std::string("a\0b", 3);
     file.record.size_bytes = file.bytes.size();
-    file.record.checksum = sha256_hex(file.bytes);
+    file.record.checksum = fnv1a_hex(file.bytes);
+    assert(file.record.checksum.size() == 16);
     commit.files.push_back(std::move(file));
     state.commits.push_back(std::move(commit));
     state.branches[0].tip_id = "c1";

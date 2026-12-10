@@ -14,7 +14,7 @@ using CommitId = std::string;
 /** @brief Stable identifier for a branch, represented by its name. */
 using BranchName = std::string;
 
-/** @brief Metadata for one file recorded in a commit snapshot. */
+/** @brief File metadata or an incremental upsert/removal applied at commit time. */
 struct FileRecord {
     /** @brief Repository-relative path. */
     std::string path;
@@ -22,6 +22,8 @@ struct FileRecord {
     std::size_t size_bytes = 0;
     /** @brief Checksum representation selected by the implementation. */
     std::string checksum;
+    /** @brief Change applied to the parent snapshot by a staged record. */
+    enum class Change { upsert, remove } change = Change::upsert;
 };
 
 /** @brief Immutable value view of a commit and its parent relationship. */

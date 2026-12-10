@@ -7,13 +7,13 @@
 
 namespace minigit::repository_detail {
 
-std::string fnv1a_hex(std::string_view bytes) {
+auto fnv1a_hex(std::string_view bytes) -> std::string {
     static constexpr std::uint64_t kOffsetBasis = 14695981039346656037ULL;
     static constexpr std::uint64_t kPrime = 1099511628211ULL;
     static constexpr char kDigits[] = "0123456789abcdef";
 
     std::uint64_t hash = kOffsetBasis;
-    for (std::size_t index = 0; index < bytes.size(); ++index) {
+    for (auto index : bytes) {
         hash ^= static_cast<unsigned char>(bytes[index]);
         hash *= kPrime;
     }

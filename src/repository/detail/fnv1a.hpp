@@ -5,6 +5,6 @@
 
 namespace minigit::repository_detail {
 
-std::string fnv1a_hex(std::string_view bytes);
+auto fnv1a_hex(std::string_view bytes) -> std::string;
 
 } // namespace minigit::repository_detail

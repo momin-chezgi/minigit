@@ -69,3 +69,6 @@ Testing/
 
 #config files in the .vscode/ directory
 .vscode/
+
+#stop tracking .superpowers directory
+.superpowers/

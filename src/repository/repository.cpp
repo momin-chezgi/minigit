@@ -14,7 +14,7 @@
 
 namespace minigit {
 namespace {
-bool valid_repository_relative_path(const std::string& value) {
+auto valid_repository_relative_path(const std::string& value) -> bool{
     if (value.empty()) return false;
     const std::filesystem::path path(value);
     if (path.is_absolute()) return false;
@@ -40,8 +40,8 @@ struct CheckoutPlan {
     repository_detail::ValueList<CheckoutBackup> backups;
 };
 
-bool path_is_within(const std::filesystem::path& root,
-                    const std::filesystem::path& candidate) {
+auto path_is_within(const std::filesystem::path& root,
+                    const std::filesystem::path& candidate) -> bool{
     auto root_it = root.begin();
     auto candidate_it = candidate.begin();
     for (; root_it != root.end(); ++root_it, ++candidate_it) {
@@ -72,7 +72,7 @@ struct Repository::Impl {
 
     explicit Impl(std::filesystem::path path,
                   repository_detail::RepositoryState persisted);
-    const repository_detail::StoredCommit* find_commit(const CommitId& id) const;
+    [[nodiscard]] auto find_commit(const CommitId& id) const -> const repository_detail::StoredCommit*;
     ~Impl() { destroy_branches(branches); }
 };
 
@@ -120,8 +120,9 @@ Repository::Impl::Impl(std::filesystem::path path,
         throw std::runtime_error("repository has no active branch");
 }
 
-const repository_detail::StoredCommit* Repository::Impl::find_commit(
-    const CommitId& id) const {
+auto Repository::Impl::find_commit(
+    const CommitId& id) const 
+    -> const repository_detail::StoredCommit*{
     if (id.empty()) return nullptr;
     for (const auto& commit : commits)
         if (commit.info.id == id) return &commit;
@@ -148,7 +149,7 @@ Repository::~Repository() = default;
 Repository::Repository(Repository&& other) noexcept = default;
 auto Repository::operator=(Repository&& other) noexcept -> Repository& = default;
 
-bool Repository::init(const std::filesystem::path& working_directory) {
+auto Repository::init(const std::filesystem::path& working_directory) -> bool{
     std::error_code root_error;
     if (!std::filesystem::is_directory(working_directory, root_error) || root_error)
         throw std::filesystem::filesystem_error(
@@ -188,7 +189,8 @@ bool Repository::init(const std::filesystem::path& working_directory) {
     }
 }
 
-bool Repository::is_initialized(const std::filesystem::path& working_directory) {
+auto Repository::is_initialized(
+    const std::filesystem::path& working_directory) -> bool {
     const auto metadata_directory = working_directory / ".minigit";
     return std::filesystem::exists(metadata_directory) &&
            std::filesystem::is_directory(metadata_directory);
@@ -218,7 +220,7 @@ void Repository::for_each_commit(const CommitVisitor& visitor) const {
     if (!impl_ || !impl_->active || impl_->active->value.tip_id().empty()) return;
     impl_->history.for_each_parent(
         impl_->active->value.tip_id(),
-        [&](const CommitInfo& commit) {
+        [&](const CommitInfo& commit) -> bool{
             visitor(commit);
             return true;
         });
@@ -267,7 +269,7 @@ auto Repository::commit_staged (
 
         if (change.change == FileRecord::Change::remove) {
             prepared.files.erase_if(
-                [&](const repository_detail::StoredFile& file) {
+                [&](const repository_detail::StoredFile& file) -> bool{
                     return file.record.path == change.path;
                 });
             return;
@@ -557,7 +559,7 @@ void Repository::save() {
     repository_detail::save(impl_->root / ".minigit", state);
 }
 
-const std::filesystem::path& Repository::root() const noexcept {
+auto Repository::root() const noexcept -> const std::filesystem::path&{
     static const std::filesystem::path empty_root;
     return impl_ ? impl_->root : empty_root;
 }

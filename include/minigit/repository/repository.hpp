@@ -34,9 +34,9 @@ public:
      * @return True if created, false if `.minigit` already exists as a directory.
      * @throws std::filesystem::filesystem_error If creation fails.
      */
-    static bool init(const std::filesystem::path& working_directory);
+    static auto init(const std::filesystem::path& working_directory) -> bool;
     /** @brief Return whether `.minigit` is an existing directory at the root. */
-    static bool is_initialized(const std::filesystem::path& working_directory);
+    static auto is_initialized(const std::filesystem::path& working_directory) -> bool;
     /** @brief Return the active branch name. */
     auto current_branch() -> const BranchName;
     /** @brief Return the active branch tip ID, empty if unborn. */
@@ -113,7 +113,7 @@ public:
      */
     void save();
     /** @brief Return the working-directory root. */
-    const std::filesystem::path& root() const noexcept;
+    [[nodiscard]] auto root() const noexcept -> const std::filesystem::path&;
 
 private:
     struct Impl;

@@ -319,8 +319,11 @@ void test_persistence_round_trip_across_restart_and_corruption() {
     expect(reader.undo_count() == 0, "all reloaded undo records should be popped");
 }
 
-void test_malformed_stash_and_undo_streams() {
-    TempDir dir("malformed_streams");
+void test_malformed_persisted_files_preserve_state() {
+    TempDir dir("malformed_files");
+    const std::filesystem::path minigit_dir = dir.path() / ".minigit";
+    std::filesystem::create_directories(minigit_dir);
+
     StagingArea staging(dir.path());
     StashManager manager;
 
@@ -331,25 +334,32 @@ void test_malformed_stash_and_undo_streams() {
     u.previous_state = WorkingSnapshot::capture(dir.path(), staging);
     manager.record_undo(u);
 
-    std::istringstream bad_stash("MINIGIT-STASH 99\n0\n", std::ios::binary);
+    // Malformed stash file must throw and leave both stacks untouched.
+    dir.write_file(".minigit/stash", "MINIGIT-STASH 99\n0\n");
+    dir.write_file(".minigit/undo", "MINIGIT-UNDO 1\n0\n");
     bool threw_stash = false;
     try {
-        manager.read_stash_from(bad_stash);
+        manager.load_from(minigit_dir);
     } catch (const std::runtime_error&) {
         threw_stash = true;
     }
     expect(threw_stash, "invalid stash version should throw");
-    expect(manager.stash_count() == 1, "failed read_stash_from must preserve existing stash stack");
+    expect(manager.stash_count() == 1 && manager.undo_count() == 1,
+           "failed load_from on bad stash must preserve both existing stacks");
 
-    std::istringstream bad_undo("MINIGIT-UNDO 1\n1\nB 0 2\nc1\nMINIGIT-SNAPSHOT 1\n0\n0\n", std::ios::binary);
+    // Malformed undo file must throw and leave both stacks untouched.
+    dir.write_file(".minigit/stash", "MINIGIT-STASH 1\n0\n");
+    dir.write_file(".minigit/undo",
+                   "MINIGIT-UNDO 1\n1\nB 0 2\nc1\nMINIGIT-SNAPSHOT 1\n0\n0\n");
     bool threw_undo = false;
     try {
-        manager.read_undo_from(bad_undo);
+        manager.load_from(minigit_dir);
     } catch (const std::runtime_error&) {
         threw_undo = true;
     }
     expect(threw_undo, "branch undo record with empty branch name should throw");
-    expect(manager.undo_count() == 1, "failed read_undo_from must preserve existing undo stack");
+    expect(manager.stash_count() == 1 && manager.undo_count() == 1,
+           "failed load_from on bad undo must preserve both existing stacks");
 }
 
 } // namespace
@@ -361,7 +371,7 @@ int main() {
         test_stash_lifo_and_failure_safety();
         test_undo_lifo_and_callback_failure_safety();
         test_persistence_round_trip_across_restart_and_corruption();
-        test_malformed_stash_and_undo_streams();
+        test_malformed_persisted_files_preserve_state();
         std::cout << "All StashManager tests passed." << std::endl;
         return 0;
     } catch (const std::exception& ex) {

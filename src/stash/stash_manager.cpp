@@ -572,73 +572,190 @@ void WorkingSnapshot::restore(const std::filesystem::path& root, StagingArea& st
     staging.read_from(staging_stream);
 }
 
-void WorkingSnapshot::write_to(std::ostream& output) const {
-    if (!impl_) {
-        throw std::runtime_error("cannot serialize a moved-from snapshot");
-    }
-
-    output << kSnapshotFormatHeader << '\n' << impl_->file_count << '\n';
-    for (const FileEntryNode* node = impl_->files_head; node != nullptr; node = node->next) {
-        output << node->path.size() << ' ' << node->content.size() << '\n';
-        output.write(node->path.data(), static_cast<std::streamsize>(node->path.size()));
-        output.write(node->content.data(), static_cast<std::streamsize>(node->content.size()));
-        output.put('\n');
-    }
-
-    write_staging_records(output, impl_->staged_records);
-
-    if (!output.good()) {
-        throw std::runtime_error("failed to write working snapshot to stream");
-    }
-}
-
-WorkingSnapshot WorkingSnapshot::read_from(std::istream& input) {
-    const std::string header = read_line_strict(input, "snapshot stream is missing header");
-    if (header != kSnapshotFormatHeader) {
-        throw std::runtime_error("unsupported or invalid snapshot format header");
-    }
-
-    const std::string file_count_line = read_line_strict(input, "snapshot stream is missing file count");
-    std::size_t file_count = 0;
-    if (!parse_size(file_count_line, file_count)) {
-        throw std::runtime_error("invalid file count in snapshot stream");
-    }
-
-    WorkingSnapshot loaded;
-    for (std::size_t i = 0; i < file_count; ++i) {
-        const std::string meta = read_line_strict(input, "unexpected end of snapshot file metadata");
-        std::string path_len_str, content_len_str;
-        if (!split_two_fields(meta, path_len_str, content_len_str)) {
-            throw std::runtime_error("malformed file metadata in snapshot stream");
-        }
-
-        std::size_t path_len = 0;
-        std::size_t content_len = 0;
-        if (!parse_size(path_len_str, path_len) || !parse_size(content_len_str, content_len)) {
-            throw std::runtime_error("invalid file length in snapshot stream");
-        }
-
-        std::string path_str = read_exact_bytes(input, path_len, "truncated file path in snapshot");
-        std::string content_str = read_exact_bytes(input, content_len, "truncated file content in snapshot");
-        expect_newline(input, "missing newline after snapshot file entry");
-
-        if (!is_valid_snapshot_path(path_str)) {
-            throw std::runtime_error("invalid file path in snapshot stream");
-        }
-        if (contains_snapshot_path(loaded.impl_->files_head, path_str)) {
-            throw std::runtime_error("duplicate file path in snapshot stream");
-        }
-
-        loaded.impl_->append_file(std::move(path_str), std::move(content_str));
-    }
-
-    loaded.impl_->staged_records = read_staging_records(input);
-    return loaded;
-}
-
 struct StashManager::Impl {
     Stack<WorkingSnapshot> stash_stack;
     Stack<UndoRecord> undo_stack;
+
+    static void write_snapshot(const WorkingSnapshot& snapshot, std::ostream& output) {
+        if (!snapshot.impl_) {
+            throw std::runtime_error("cannot serialize a moved-from snapshot");
+        }
+
+        output << kSnapshotFormatHeader << '\n' << snapshot.impl_->file_count << '\n';
+        for (const FileEntryNode* node = snapshot.impl_->files_head; node != nullptr; node = node->next) {
+            output << node->path.size() << ' ' << node->content.size() << '\n';
+            output.write(node->path.data(), static_cast<std::streamsize>(node->path.size()));
+            output.write(node->content.data(), static_cast<std::streamsize>(node->content.size()));
+            output.put('\n');
+        }
+
+        write_staging_records(output, snapshot.impl_->staged_records);
+
+        if (!output.good()) {
+            throw std::runtime_error("failed to write working snapshot to stream");
+        }
+    }
+
+    static WorkingSnapshot read_snapshot(std::istream& input) {
+        const std::string header = read_line_strict(input, "snapshot stream is missing header");
+        if (header != kSnapshotFormatHeader) {
+            throw std::runtime_error("unsupported or invalid snapshot format header");
+        }
+
+        const std::string file_count_line = read_line_strict(input, "snapshot stream is missing file count");
+        std::size_t file_count = 0;
+        if (!parse_size(file_count_line, file_count)) {
+            throw std::runtime_error("invalid file count in snapshot stream");
+        }
+
+        WorkingSnapshot loaded;
+        for (std::size_t i = 0; i < file_count; ++i) {
+            const std::string meta = read_line_strict(input, "unexpected end of snapshot file metadata");
+            std::string path_len_str, content_len_str;
+            if (!split_two_fields(meta, path_len_str, content_len_str)) {
+                throw std::runtime_error("malformed file metadata in snapshot stream");
+            }
+
+            std::size_t path_len = 0;
+            std::size_t content_len = 0;
+            if (!parse_size(path_len_str, path_len) || !parse_size(content_len_str, content_len)) {
+                throw std::runtime_error("invalid file length in snapshot stream");
+            }
+
+            std::string path_str = read_exact_bytes(input, path_len, "truncated file path in snapshot");
+            std::string content_str = read_exact_bytes(input, content_len, "truncated file content in snapshot");
+            expect_newline(input, "missing newline after snapshot file entry");
+
+            if (!is_valid_snapshot_path(path_str)) {
+                throw std::runtime_error("invalid file path in snapshot stream");
+            }
+            if (contains_snapshot_path(loaded.impl_->files_head, path_str)) {
+                throw std::runtime_error("duplicate file path in snapshot stream");
+            }
+
+            loaded.impl_->append_file(std::move(path_str), std::move(content_str));
+        }
+
+        loaded.impl_->staged_records = read_staging_records(input);
+        return loaded;
+    }
+
+    void write_stash(std::ostream& output) const {
+        // Reverse top-to-bottom order using a temporary Stack so we serialize bottom-to-top.
+        Stack<const WorkingSnapshot*> bottom_to_top;
+        for (auto it = stash_stack.cbegin(); it != stash_stack.cend(); ++it) {
+            bottom_to_top.push(&(*it));
+        }
+
+        output << kStashFormatHeader << '\n' << stash_stack.size() << '\n';
+        while (!bottom_to_top.is_empty()) {
+            const WorkingSnapshot* entry = bottom_to_top.pop();
+            write_snapshot(*entry, output);
+        }
+
+        if (!output.good()) {
+            throw std::runtime_error("failed to write stash stack to stream");
+        }
+    }
+
+    static Stack<WorkingSnapshot> read_stash(std::istream& input) {
+        const std::string header = read_line_strict(input, "stash stream is missing header");
+        if (header != kStashFormatHeader) {
+            throw std::runtime_error("unsupported or invalid stash format header");
+        }
+
+        const std::string count_line = read_line_strict(input, "stash stream is missing entry count");
+        std::size_t count = 0;
+        if (!parse_size(count_line, count)) {
+            throw std::runtime_error("invalid stash entry count");
+        }
+
+        Stack<WorkingSnapshot> loaded;
+        for (std::size_t i = 0; i < count; ++i) {
+            WorkingSnapshot snap = read_snapshot(input);
+            loaded.push(snap);
+        }
+
+        reject_trailing_non_whitespace(input, "unexpected trailing data in stash stream");
+        return loaded;
+    }
+
+    void write_undo(std::ostream& output) const {
+        // Reverse top-to-bottom order using a temporary Stack so we serialize bottom-to-top.
+        Stack<const UndoRecord*> bottom_to_top;
+        for (auto it = undo_stack.cbegin(); it != undo_stack.cend(); ++it) {
+            bottom_to_top.push(&(*it));
+        }
+
+        output << kUndoFormatHeader << '\n' << undo_stack.size() << '\n';
+        while (!bottom_to_top.is_empty()) {
+            const UndoRecord* entry = bottom_to_top.pop();
+            const char scope_char = (entry->scope == UndoRecord::Scope::branch_and_working_state) ? 'B' : 'W';
+            output << scope_char << ' '
+                   << entry->branch_name.size() << ' '
+                   << entry->previous_tip.size() << '\n';
+            output.write(entry->branch_name.data(), static_cast<std::streamsize>(entry->branch_name.size()));
+            output.write(entry->previous_tip.data(), static_cast<std::streamsize>(entry->previous_tip.size()));
+            output.put('\n');
+            write_snapshot(entry->previous_state, output);
+        }
+
+        if (!output.good()) {
+            throw std::runtime_error("failed to write undo stack to stream");
+        }
+    }
+
+    static Stack<UndoRecord> read_undo(std::istream& input) {
+        const std::string header = read_line_strict(input, "undo stream is missing header");
+        if (header != kUndoFormatHeader) {
+            throw std::runtime_error("unsupported or invalid undo format header");
+        }
+
+        const std::string count_line = read_line_strict(input, "undo stream is missing entry count");
+        std::size_t count = 0;
+        if (!parse_size(count_line, count)) {
+            throw std::runtime_error("invalid undo entry count");
+        }
+
+        Stack<UndoRecord> loaded;
+        for (std::size_t i = 0; i < count; ++i) {
+            const std::string meta = read_line_strict(input, "unexpected end of undo record metadata");
+            std::string scope_str, branch_len_str, tip_len_str;
+            if (!split_three_fields(meta, scope_str, branch_len_str, tip_len_str)) {
+                throw std::runtime_error("malformed undo record metadata");
+            }
+            if (scope_str != "W" && scope_str != "B") {
+                throw std::runtime_error("invalid undo record scope (expected W or B)");
+            }
+
+            std::size_t branch_len = 0;
+            std::size_t tip_len = 0;
+            if (!parse_size(branch_len_str, branch_len) || !parse_size(tip_len_str, tip_len)) {
+                throw std::runtime_error("invalid numeric field in undo record");
+            }
+
+            std::string branch_name = read_exact_bytes(input, branch_len, "truncated branch name in undo record");
+            std::string previous_tip = read_exact_bytes(input, tip_len, "truncated commit ID in undo record");
+            expect_newline(input, "missing newline after undo metadata");
+
+            if (scope_str == "B" && branch_name.empty()) {
+                throw std::runtime_error("branch_and_working_state undo record requires a branch name");
+            }
+
+            WorkingSnapshot previous_state = read_snapshot(input);
+            UndoRecord record;
+            record.previous_state = std::move(previous_state);
+            record.branch_name = std::move(branch_name);
+            record.previous_tip = std::move(previous_tip);
+            record.scope = (scope_str == "B")
+                               ? UndoRecord::Scope::branch_and_working_state
+                               : UndoRecord::Scope::working_state;
+            loaded.push(record);
+        }
+
+        reject_trailing_non_whitespace(input, "unexpected trailing data in undo stream");
+        return loaded;
+    }
 };
 
 StashManager::StashManager() : impl_(std::make_unique<Impl>()) {}
@@ -695,139 +812,6 @@ std::size_t StashManager::undo_count() const noexcept {
     return impl_ ? impl_->undo_stack.size() : 0;
 }
 
-void StashManager::write_stash_to(std::ostream& output) const {
-    if (!impl_) {
-        throw std::logic_error("stash manager is in a moved-from state");
-    }
-
-    // Reverse top-to-bottom order using a temporary Stack so we serialize bottom-to-top.
-    Stack<const WorkingSnapshot*> bottom_to_top;
-    for (auto it = impl_->stash_stack.cbegin(); it != impl_->stash_stack.cend(); ++it) {
-        bottom_to_top.push(&(*it));
-    }
-
-    output << kStashFormatHeader << '\n' << impl_->stash_stack.size() << '\n';
-    while (!bottom_to_top.is_empty()) {
-        const WorkingSnapshot* entry = bottom_to_top.pop();
-        entry->write_to(output);
-    }
-
-    if (!output.good()) {
-        throw std::runtime_error("failed to write stash stack to stream");
-    }
-}
-
-void StashManager::read_stash_from(std::istream& input) {
-    if (!impl_) {
-        throw std::logic_error("stash manager is in a moved-from state");
-    }
-
-    const std::string header = read_line_strict(input, "stash stream is missing header");
-    if (header != kStashFormatHeader) {
-        throw std::runtime_error("unsupported or invalid stash format header");
-    }
-
-    const std::string count_line = read_line_strict(input, "stash stream is missing entry count");
-    std::size_t count = 0;
-    if (!parse_size(count_line, count)) {
-        throw std::runtime_error("invalid stash entry count");
-    }
-
-    Stack<WorkingSnapshot> loaded;
-    for (std::size_t i = 0; i < count; ++i) {
-        WorkingSnapshot snap = WorkingSnapshot::read_from(input);
-        loaded.push(snap);
-    }
-
-    reject_trailing_non_whitespace(input, "unexpected trailing data in stash stream");
-    impl_->stash_stack = std::move(loaded);
-}
-
-void StashManager::write_undo_to(std::ostream& output) const {
-    if (!impl_) {
-        throw std::logic_error("stash manager is in a moved-from state");
-    }
-
-    // Reverse top-to-bottom order using a temporary Stack so we serialize bottom-to-top.
-    Stack<const UndoRecord*> bottom_to_top;
-    for (auto it = impl_->undo_stack.cbegin(); it != impl_->undo_stack.cend(); ++it) {
-        bottom_to_top.push(&(*it));
-    }
-
-    output << kUndoFormatHeader << '\n' << impl_->undo_stack.size() << '\n';
-    while (!bottom_to_top.is_empty()) {
-        const UndoRecord* entry = bottom_to_top.pop();
-        const char scope_char = (entry->scope == UndoRecord::Scope::branch_and_working_state) ? 'B' : 'W';
-        output << scope_char << ' '
-               << entry->branch_name.size() << ' '
-               << entry->previous_tip.size() << '\n';
-        output.write(entry->branch_name.data(), static_cast<std::streamsize>(entry->branch_name.size()));
-        output.write(entry->previous_tip.data(), static_cast<std::streamsize>(entry->previous_tip.size()));
-        output.put('\n');
-        entry->previous_state.write_to(output);
-    }
-
-    if (!output.good()) {
-        throw std::runtime_error("failed to write undo stack to stream");
-    }
-}
-
-void StashManager::read_undo_from(std::istream& input) {
-    if (!impl_) {
-        throw std::logic_error("stash manager is in a moved-from state");
-    }
-
-    const std::string header = read_line_strict(input, "undo stream is missing header");
-    if (header != kUndoFormatHeader) {
-        throw std::runtime_error("unsupported or invalid undo format header");
-    }
-
-    const std::string count_line = read_line_strict(input, "undo stream is missing entry count");
-    std::size_t count = 0;
-    if (!parse_size(count_line, count)) {
-        throw std::runtime_error("invalid undo entry count");
-    }
-
-    Stack<UndoRecord> loaded;
-    for (std::size_t i = 0; i < count; ++i) {
-        const std::string meta = read_line_strict(input, "unexpected end of undo record metadata");
-        std::string scope_str, branch_len_str, tip_len_str;
-        if (!split_three_fields(meta, scope_str, branch_len_str, tip_len_str)) {
-            throw std::runtime_error("malformed undo record metadata");
-        }
-        if (scope_str != "W" && scope_str != "B") {
-            throw std::runtime_error("invalid undo record scope (expected W or B)");
-        }
-
-        std::size_t branch_len = 0;
-        std::size_t tip_len = 0;
-        if (!parse_size(branch_len_str, branch_len) || !parse_size(tip_len_str, tip_len)) {
-            throw std::runtime_error("invalid numeric field in undo record");
-        }
-
-        std::string branch_name = read_exact_bytes(input, branch_len, "truncated branch name in undo record");
-        std::string previous_tip = read_exact_bytes(input, tip_len, "truncated commit ID in undo record");
-        expect_newline(input, "missing newline after undo metadata");
-
-        if (scope_str == "B" && branch_name.empty()) {
-            throw std::runtime_error("branch_and_working_state undo record requires a branch name");
-        }
-
-        WorkingSnapshot previous_state = WorkingSnapshot::read_from(input);
-        UndoRecord record;
-        record.previous_state = std::move(previous_state);
-        record.branch_name = std::move(branch_name);
-        record.previous_tip = std::move(previous_tip);
-        record.scope = (scope_str == "B")
-                           ? UndoRecord::Scope::branch_and_working_state
-                           : UndoRecord::Scope::working_state;
-        loaded.push(record);
-    }
-
-    reject_trailing_non_whitespace(input, "unexpected trailing data in undo stream");
-    impl_->undo_stack = std::move(loaded);
-}
-
 void StashManager::save_to(const std::filesystem::path& minigit_dir) const {
     if (!impl_) {
         throw std::logic_error("stash manager is in a moved-from state");
@@ -839,10 +823,10 @@ void StashManager::save_to(const std::filesystem::path& minigit_dir) const {
     }
 
     write_file_atomically(minigit_dir / "stash", [&](std::ostream& out) {
-        write_stash_to(out);
+        impl_->write_stash(out);
     });
     write_file_atomically(minigit_dir / "undo", [&](std::ostream& out) {
-        write_undo_to(out);
+        impl_->write_undo(out);
     });
 }
 
@@ -851,8 +835,9 @@ void StashManager::load_from(const std::filesystem::path& minigit_dir) {
         throw std::logic_error("stash manager is in a moved-from state");
     }
 
-    // Load into a temporary StashManager so any failure leaves both stacks intact.
-    StashManager temp;
+    // Load into temporary stacks so any failure leaves both existing stacks intact.
+    Stack<WorkingSnapshot> loaded_stash;
+    Stack<UndoRecord> loaded_undo;
 
     const std::filesystem::path stash_file = minigit_dir / "stash";
     std::error_code ec;
@@ -861,7 +846,7 @@ void StashManager::load_from(const std::filesystem::path& minigit_dir) {
         if (!in.is_open()) {
             throw std::runtime_error("unable to open stash file: " + stash_file.string());
         }
-        temp.read_stash_from(in);
+        loaded_stash = Impl::read_stash(in);
     }
 
     const std::filesystem::path undo_file = minigit_dir / "undo";
@@ -871,11 +856,11 @@ void StashManager::load_from(const std::filesystem::path& minigit_dir) {
         if (!in.is_open()) {
             throw std::runtime_error("unable to open undo file: " + undo_file.string());
         }
-        temp.read_undo_from(in);
+        loaded_undo = Impl::read_undo(in);
     }
 
-    impl_->stash_stack = std::move(temp.impl_->stash_stack);
-    impl_->undo_stack = std::move(temp.impl_->undo_stack);
+    impl_->stash_stack = std::move(loaded_stash);
+    impl_->undo_stack = std::move(loaded_undo);
 }
 
 } // namespace minigit

@@ -5,7 +5,6 @@
 #include <cstddef>
 #include <filesystem>
 #include <functional>
-#include <iosfwd>
 #include <memory>
 #include <string>
 
@@ -46,12 +45,8 @@ public:
      */
     void restore(const std::filesystem::path& root, StagingArea& staging) const;
 
-    /** @brief Write this snapshot in versioned format to a binary stream. */
-    void write_to(std::ostream& output) const;
-    /** @brief Read a snapshot from a binary stream; throws on malformed input. */
-    static WorkingSnapshot read_from(std::istream& input);
-
 private:
+    friend class StashManager;
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };
@@ -108,15 +103,6 @@ public:
     std::size_t stash_count() const noexcept;
     /** @brief Return the number of undo records. */
     std::size_t undo_count() const noexcept;
-
-    /** @brief Write the stash stack in versioned format (preserves LIFO order). */
-    void write_stash_to(std::ostream& output) const;
-    /** @brief Replace the stash stack from a stream; failed reads keep existing state. */
-    void read_stash_from(std::istream& input);
-    /** @brief Write the undo stack in versioned format (preserves LIFO order). */
-    void write_undo_to(std::ostream& output) const;
-    /** @brief Replace the undo stack from a stream; failed reads keep existing state. */
-    void read_undo_from(std::istream& input);
 
     /** @brief Persist both stacks atomically to `<minigit_dir>/stash` and `<minigit_dir>/undo`. */
     void save_to(const std::filesystem::path& minigit_dir) const;

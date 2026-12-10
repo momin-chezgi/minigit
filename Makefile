@@ -37,7 +37,8 @@ header-check:
 
 module-check:
 	$(CXX) $(CXXFLAGS) -fsyntax-only \
-		src/model/commit_branch.cpp \
+		src/model/commit.cpp \
+		src/model/branch.cpp \
 		src/repository/repository.cpp \
 		src/repository/detail/repository_storage.cpp \
 		src/repository/detail/fnv1a.cpp \

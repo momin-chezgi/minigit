@@ -205,17 +205,17 @@ public:
     }
 
     /** @brief Return the number of stored elements. */
-    std::size_t size() const noexcept { return size_; }
+    [[nodiscard]] auto size() const noexcept -> std::size_t{ return size_; }
     /** @brief Return whether the list stores no elements. */
-    bool empty() const noexcept { return size_ == 0; }
+    [[nodiscard]] auto empty() const noexcept -> bool { return size_ == 0; }
     /** @brief Return the first element. @pre The list is not empty. */
-    T& front() noexcept { return head_->value; }
+    auto front() noexcept -> T& { return head_->value; }
     /** @brief Return the first element. @pre The list is not empty. */
-    const T& front() const noexcept { return head_->value; }
+    [[nodiscard]] auto front() const noexcept -> const T& { return head_->value; }
     /** @brief Return the last element. @pre The list is not empty. */
-    T& back() noexcept { return tail_->value; }
+    auto back() noexcept -> T& { return tail_->value; }
     /** @brief Return the last element. @pre The list is not empty. */
-    const T& back() const noexcept { return tail_->value; }
+    [[nodiscard]] auto back() const noexcept -> const T& { return tail_->value; }
     /**
      * @brief Return the first element satisfying @p predicate.
      * @param predicate Non-owning function pointer; must not be null.
@@ -224,13 +224,13 @@ public:
      *       Unlike erase_if(), this accepts a plain function pointer rather
      *       than an arbitrary callable.
      */
-    T* find_if(bool (*predicate)(const T&)) noexcept {
+    auto find_if(bool (*predicate)(const T&)) noexcept -> T*{
         for (Node* node = head_; node; node = node->next)
             if (predicate(node->value)) return &node->value;
         return nullptr;
     }
     /** @brief Const overload of find_if(). */
-    const T* find_if(bool (*predicate)(const T&) ) const noexcept {
+    auto find_if(bool (*predicate)(const T&) ) const noexcept -> const T*{
         for (const Node* node = head_; node; node = node->next)
             if (predicate(node->value)) return &node->value;
         return nullptr;
@@ -273,14 +273,14 @@ public:
      * @throws std::out_of_range If @p index is not less than size().
      * @note Linear time; the list has no random access.
      */
-    T& at(std::size_t index) {
+    auto at(std::size_t index) -> T& {
         Node* node = head_;
         for (std::size_t i = 0; i < index && node; ++i) node = node->next;
         if (!node) throw std::out_of_range("ValueList index out of range");
         return node->value;
     }
     /** @brief Const overload of at(). */
-    const T& at(std::size_t index) const {
+    [[nodiscard]] auto at(std::size_t index) const -> const T&{
         const Node* node = head_;
         for (std::size_t i = 0; i < index && node; ++i) node = node->next;
         if (!node) throw std::out_of_range("ValueList index out of range");
@@ -292,18 +292,18 @@ public:
      * @note Unlike std containers there is no unchecked fast path; this simply
      *       forwards to at().
      */
-    T& operator[](std::size_t index) { return at(index); }
+    auto operator[](std::size_t index) -> T& { return at(index); }
     /** @brief Const overload of operator[](). */
-    const T& operator[](std::size_t index) const { return at(index); }
+    [[nodiscard]] auto operator[](std::size_t index) const -> const T& { return at(index); }
 
     /** @brief Return a mutable iterator to the first element. */
-    Iterator begin() noexcept { return Iterator(head_); }
+    auto begin() noexcept -> Iterator { return Iterator(head_); }
     /** @brief Return the mutable end iterator (past the last element). */
-    Iterator end() noexcept { return Iterator(nullptr); }
+    auto end() noexcept -> Iterator { return Iterator(nullptr); }
     /** @brief Return a read-only iterator to the first element. */
-    ConstIterator begin() const noexcept { return ConstIterator(head_); }
+    [[nodiscard]] auto begin() const noexcept -> ConstIterator { return ConstIterator(head_); }
     /** @brief Return the read-only end iterator (past the last element). */
-    ConstIterator end() const noexcept { return ConstIterator(nullptr); }
+    [[nodiscard]] auto end() const noexcept -> ConstIterator { return ConstIterator(nullptr); }
 };
 
 /**

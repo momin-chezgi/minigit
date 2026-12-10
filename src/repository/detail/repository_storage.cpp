@@ -8,19 +8,20 @@
 #include <stdexcept>
 #include <system_error>
 #include <cctype>
+#include <cstddef>
 
 namespace minigit::repository_detail {
 namespace {
-constexpr std::size_t kMaxMetadataStringBytes = 16 * 1024 * 1024;
+constexpr std::size_t kMaxMetadataStringBytes = static_cast<std::size_t>(16* 1024 * 1024);
 constexpr std::size_t kMaxCollectionCount = 1000000;
 
 void ensure(bool condition, const char* message) {
     if (!condition) throw std::runtime_error(message);
 }
 
-bool valid_utf8(const std::string& value) {
+auto valid_utf8(const std::string& value) -> bool {
     for (std::size_t i = 0; i < value.size();) {
-        unsigned char c = static_cast<unsigned char>(value[i]);
+        auto c = static_cast<unsigned char>(value[i]);
         std::uint32_t code = 0;
         std::size_t width = 0;
         if (c < 0x80) { ++i; continue; }
@@ -30,7 +31,7 @@ bool valid_utf8(const std::string& value) {
         else return false;
         if (i + width > value.size()) return false;
         for (std::size_t j = 1; j < width; ++j) {
-            unsigned char continuation = static_cast<unsigned char>(value[i + j]);
+            auto continuation = static_cast<unsigned char>(value[i + j]);
             if ((continuation & 0xc0) != 0x80) return false;
             code = (code << 6) | (continuation & 0x3f);
         }

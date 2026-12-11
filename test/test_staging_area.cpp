@@ -337,6 +337,7 @@ void test_move_and_repository_in_memory_commit_flow() {
     expect(staging.empty(), "moved-from staging area should be empty");
     expect(moved.size() == 2, "moved-to staging area should hold staged items");
 
+    expect(Repository::init(dir.path()), "Repository::init should initialize temp directory");
     Repository repo(dir.path());
     const CommitId cid = repo.commit_staged("initial commit", moved);
     expect(!cid.empty(), "commit_staged should return a commit ID");

@@ -13,8 +13,8 @@ auto fnv1a_hex(std::string_view bytes) -> std::string {
     static constexpr char kDigits[] = "0123456789abcdef";
 
     std::uint64_t hash = kOffsetBasis;
-    for (auto index : bytes) {
-        hash ^= static_cast<unsigned char>(bytes[index]);
+    for (auto byte : bytes) {
+        hash ^= static_cast<unsigned char>(byte);
         hash *= kPrime;
     }
 

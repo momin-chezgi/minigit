@@ -1,4 +1,5 @@
-#include "minigit/model/commit_branch.hpp"
+#include "minigit/model/branch.hpp"
+#include "minigit/model/commit.hpp"
 #include "minigit/repository/repository.hpp"
 #include "minigit/staging/staging_area.hpp"
 #include "minigit/stash/stash_manager.hpp"

@@ -147,7 +147,13 @@ int main(int argc, char** argv) {
     const auto executable = std::filesystem::absolute(argv[0]).string();
     const auto command = "\"" + executable + "\" --verify-reload \"" +
                          temp.string() + "\"";
+#ifdef _WIN32
+    // cmd.exe strips the first and last quotes of a `cmd /c` command. Wrap the
+    // whole command so both the executable and the temporary path stay quoted.
+    assert(std::system(("\"" + command + "\"").c_str()) == 0);
+#else
     assert(std::system(command.c_str()) == 0);
+#endif
 
     std::filesystem::remove_all(temp);
 }

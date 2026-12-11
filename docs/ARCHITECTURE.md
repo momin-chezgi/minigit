@@ -2,7 +2,7 @@
 
 ## 1. System overview
 
-MiniGit is a C++23 command-line application built around educational data structures. The commit history uses a custom singly linked list, staging uses a custom FIFO queue, and stash and undo use custom LIFO stacks. A Repository facade owns repository state and persistence. The command dispatcher validates command arguments and delegates operations through public interfaces; it must not implement data structures, persistence, or file restoration itself.
+MiniGit is a C++17 command-line application built around educational data structures. The commit history uses a custom singly linked list, staging uses a custom FIFO queue, and stash and undo use custom LIFO stacks. A Repository facade owns repository state and persistence. The command dispatcher validates command arguments and delegates operations through public interfaces; it must not implement data structures, persistence, or file restoration itself.
 
 The project specification prohibits standard-library containers such as `std::vector`, `std::list`, `std::queue`, and `std::stack`. Required structures, traversers, and sorting algorithms must be implemented from scratch. Standard-library value types, streams, filesystem utilities, callbacks, and smart pointers may be used where they do not replace a required data structure.
 
@@ -37,6 +37,7 @@ The dispatcher receives references to service objects through `CommandServices`.
 ```text
 include/minigit/
 ├── model/commit.hpp
+├── model/branch.hpp
 ├── repository/repository.hpp
 ├── staging/staging_area.hpp
 ├── stash/stash_manager.hpp
@@ -45,9 +46,14 @@ include/minigit/
 
 src/
 ├── model/commit.cpp                  # Member A
+├── model/branch.cpp                  # Member A
 ├── repository/repository.cpp         # Member A
+├── repository/detail/repository_storage.cpp  # Member A
+├── repository/detail/repository_storage.hpp  # Member A
+├── repository/detail/fnv1a.cpp       # Member A
+├── repository/detail/fnv1a.hpp       # Member A
 ├── staging/staging_area.cpp          # Member B
-├── stash/stash_manager.cpp            # Member B
+├── stash/stash_manager.cpp           # Member B
 ├── sorting/sorting_service.cpp       # Member B
 └── cli/command_dispatcher.cpp        # Member A integration
 
@@ -57,7 +63,10 @@ src/sorting/detail/                   # Sorting implementations
 
 test/
 ├── public_headers_compile.cpp
-├── test_commit_repository.cpp
+├── test_commit_branch_repository.cpp
+├── test_fnv1a.cpp
+├── test_repository_storage.cpp
+├── test_repository_persistence.cpp
 ├── test_queue.cpp
 ├── test_stack.cpp
 └── test_sort.cpp
@@ -110,9 +119,9 @@ The `.minigit` directory must never be included in working-tree or stash snapsho
 
 ## 7. Build and test status
 
-The Makefile uses `-std=c++23`. The `header-check` target checks public-header syntax, and `module-check` checks module translation units for syntax. These checks do not prove that the complete application links or that CLI behavior works.
+The Makefile uses `-std=c++17`. The `header-check` target checks public-header syntax, and `module-check` checks module translation units for syntax. These checks do not prove that the complete application links or that CLI behavior works.
 
-At the inspected checkpoint, the `minigit` target compiles only `main.cpp`; it does not link all module implementations. The `run` target runs test executables and does not launch the MiniGit CLI. A full application link target and command-level tests are therefore required before delivery.
+At the current checkpoint, the `minigit` target compiles only `main.cpp` because the Track B service implementations are still placeholders; it does not link all module implementations. The `run` target builds and runs every test executable but does not launch the MiniGit CLI. A full application link target and command-level tests are therefore required before delivery.
 
 ## 8. Design constraints
 

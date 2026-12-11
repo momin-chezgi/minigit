@@ -46,6 +46,7 @@ public:
     void restore(const std::filesystem::path& root, StagingArea& staging) const;
 
 private:
+    friend class StashManager;
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };
@@ -102,6 +103,11 @@ public:
     std::size_t stash_count() const noexcept;
     /** @brief Return the number of undo records. */
     std::size_t undo_count() const noexcept;
+
+    /** @brief Persist both stacks atomically to `<minigit_dir>/stash` and `<minigit_dir>/undo`. */
+    void save_to(const std::filesystem::path& minigit_dir) const;
+    /** @brief Load both stacks from `<minigit_dir>/stash` and `<minigit_dir>/undo` if present. */
+    void load_from(const std::filesystem::path& minigit_dir);
 
 private:
     struct Impl;

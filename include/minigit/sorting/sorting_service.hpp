@@ -6,7 +6,15 @@
 
 namespace minigit {
 
-/** @brief Read-only sorted views implemented with project sorting algorithms. */
+class Repository;
+
+/**
+ * @brief Read-only sorted views implemented with project sorting algorithms.
+ * Implementations are caller-owned concrete subclasses. Each operation receives
+ * its repository explicitly, so one service can safely serve multiple instances.
+ * Empty visitors are invalid; callback exceptions propagate without modifying
+ * the repository.
+ */
 class SortingService {
 public:
     /** @brief Callback for a branch listing entry. */
@@ -18,12 +26,24 @@ public:
 
     /** @brief Destroy the sorting service interface. */
     virtual ~SortingService() = default;
-    /** @brief Visit branches in ascending alphabetical name order. */
-    virtual void for_each_branch_sorted(const BranchVisitor& visitor) const = 0;
-    /** @brief Visit commits in ascending timestamp order. */
-    virtual void for_each_commit_date_ordered(const CommitVisitor& visitor) const = 0;
-    /** @brief Visit tracked files in ascending size order. */
-    virtual void for_each_file_size_sorted(const FileVisitor& visitor) const = 0;
+    /**
+     * @brief Sort all branches in the supplied repository by ascending name.
+     * Ties are impossible because branch names are unique.
+     */
+    virtual void for_each_branch_sorted(
+        const Repository& repository, const BranchVisitor& visitor) const = 0;
+    /**
+     * @brief Sort commits reachable from the repository's active tip by timestamp,
+     * then by commit ID for deterministic ties.
+     */
+    virtual void for_each_commit_date_ordered(
+        const Repository& repository, const CommitVisitor& visitor) const = 0;
+    /**
+     * @brief Sort the active tip's complete tracked-file snapshot by size, then path.
+     */
+    virtual void for_each_file_size_sorted(
+        const Repository& repository, const FileVisitor& visitor) const = 0;
+
 };
 
 } // namespace minigit

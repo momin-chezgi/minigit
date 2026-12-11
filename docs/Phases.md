@@ -69,7 +69,7 @@ Complete the in-memory commit/branch model and staging service, then connect the
 
 ## Phase 2 — Persistence and reload
 
-**Status: Pending; may overlap with late Phase 1 work.**
+**Status: In progress. Repository persistence, snapshots and checkout are implemented and tested; staging, stash and undo persistence remain pending.**
 
 ### Objective
 

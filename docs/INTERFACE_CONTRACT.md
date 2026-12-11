@@ -74,9 +74,9 @@ The existing Repository public API includes:
 - If commit creation or persistence fails, staging must remain available.
 - Repository visitors expose values; they do not expose private linked-list nodes.
 
-### Staged-file consistency decision
+### Staged-file consistency
 
-For the MVP, StagingArea records path, size and checksum at `add`. At commit time, Repository reads each file below the working root and verifies that its current size and checksum match the staged record. If they differ, commit fails and the user must stage it again.
+StagingArea records path, size and the 16-character lowercase FNV-1a 64 checksum of the raw file bytes at `add`. At commit time, Repository reads each file below the working root and verifies that its current size and checksum match the staged record. If they differ, commit fails and the user must stage it again.
 
 This avoids silently committing bytes different from the version that was staged while keeping file bytes out of the public FileRecord value.
 
@@ -114,6 +114,17 @@ Member A owns persistence for:
 - Commit metadata and stable parent IDs.
 - Per-commit file snapshots containing actual file bytes.
 
+### Implemented Member A format
+
+- Commit IDs use the counter style (`c1`, `c2`, ...), distinct from content hashes.
+- Each commit has versioned metadata mapping repository-relative paths to stored payloads.
+- The config identifies the digest algorithm as `payload-digest fnv1a-64`.
+- Payloads are stored unchanged under `commits/<commit-id>/files/<16-character-fnv1a-digest>.bin`, where the digest is FNV-1a 64 of the raw payload bytes.
+- The same 16-character lowercase FNV-1a 64 digest is used for the staged-file checksum, so staging and repository validation use identical bytes and algorithm.
+- Payloads remain per-commit snapshots; shared blob storage and cross-commit deduplication are not included.
+
+The exact metadata encoding and atomic state publication strategy are implemented and tested. Repositories using the legacy SHA-256 format are unsupported and are rejected; there is no automatic migration.
+
 ### Staging
 
 Member B owns serialization of the ordered staging records. The application must load the staging state after opening the repository and persist it after successful staging mutations.
@@ -130,18 +141,11 @@ Member B owns the in-memory stacks and snapshot representation. The members must
 - Write to a temporary file/directory and replace the previous metadata only after a successful write where practical.
 - Never include `.minigit` in working-tree or stash snapshots.
 
-## 7. Checkout contract requiring confirmation
+## 7. Checkout contract
 
-The current Repository header says checkout restores a commit snapshot and moves the active branch tip. The assignment describes moving HEAD to a target commit. These descriptions can imply different branch semantics.
+Checkout uses the simplified branch-tip model: it restores the target commit snapshot and moves the active branch tip to that commit. Detached HEAD is not implemented.
 
-Before implementing checkout, both members must choose and record one behavior:
-
-- **Simplified branch-tip model:** checkout moves the current branch tip to the target commit.
-- **Detached HEAD model:** checkout can point HEAD directly to a commit without moving a branch reference.
-
-For the four-day MVP, the simplified branch-tip model is less work, but the choice must be explicit and consistent in tests and CLI documentation.
-
-The caller must ensure staging is clean before checkout, as required by the current Repository header.
+The caller must ensure staging is clean before checkout. Conflicts leave the worktree and branch tip unchanged; restoration failures attempt rollback and surface rollback failures explicitly.
 
 ## 8. SortingService contract
 

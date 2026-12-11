@@ -2,7 +2,7 @@
 
 **Course:** Data Structures — Midterm Project  
 **Team:** 2 members  
-**Language:** C++23  
+**Language:** C++17  
 **Repository:** https://github.com/momin-chezgi/minigit  
 **Planning branch:** `docs/independent_tracks`  
 **Deadline:** 12 December 2026

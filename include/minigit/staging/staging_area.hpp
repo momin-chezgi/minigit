@@ -10,12 +10,6 @@
 
 namespace minigit {
 
-/** @brief Diagnostic for a staging operation that cannot be completed. */
-struct StagingError {
-    /** @brief Human-readable failure description. */
-    std::string message;
-};
-
 /** @brief FIFO staging area backed by a custom queue. */
 class StagingArea final : public FileRecordRange {
 public:

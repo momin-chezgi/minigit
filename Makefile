@@ -1,5 +1,5 @@
 CXX      ?= g++
-CXXFLAGS ?= -std=c++23 -Wall -Wextra -Wpedantic -I. -Iinclude -Isrc -Itest
+CXXFLAGS ?= -std=c++17 -Wall -Wextra -Wpedantic -I. -Iinclude -Isrc -Itest
 STACK_INC  = src/stash/detail
 COMMON_INC = test
 RM        = del /F /Q
@@ -17,7 +17,7 @@ test_queue: test/test_queue.cpp test/common.h
 test_sort: test/test_sort.cpp test/common.h
 	$(CXX) $(CXXFLAGS) -I$(COMMON_INC) $< -o $@
 
-test_commit_repository: test/test_commit_repository.cpp src/model/commit.cpp src/repository/repository.cpp
+test_commit_repository: test/test_commit_branch_repository.cpp src/model/commit.cpp src/model/branch.cpp src/repository/repository.cpp src/repository/detail/repository_storage.cpp src/repository/detail/fnv1a.cpp
 	$(CXX) $(CXXFLAGS) $^ -o $@
 
 test_staging_area: test/test_staging_area.cpp src/staging/staging_area.cpp src/model/commit.cpp src/repository/repository.cpp test/common.h src/staging/detail/queue.h
@@ -35,7 +35,10 @@ header-check:
 module-check:
 	$(CXX) $(CXXFLAGS) -fsyntax-only \
 		src/model/commit.cpp \
+		src/model/branch.cpp \
 		src/repository/repository.cpp \
+		src/repository/detail/repository_storage.cpp \
+		src/repository/detail/fnv1a.cpp \
 		src/staging/staging_area.cpp \
 		src/stash/stash_manager.cpp \
 		src/sorting/sorting_service.cpp \

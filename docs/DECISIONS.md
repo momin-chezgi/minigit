@@ -6,6 +6,7 @@ Record decisions that affect architecture, persistence, public interfaces or cro
 
 - **Proposed:** Needs discussion.
 - **Accepted:** Both members agreed.
+- **Member A-agreed:** Amin's position; not jointly accepted until Member B confirms.
 - **Superseded:** Replaced by a later decision.
 
 ---
@@ -33,16 +34,16 @@ The current public interfaces allow the modules to be implemented independently 
 
 ## D-002 — Staged-file consistency
 
-**Status:** Proposed — confirm before implementation  
+**Status:** Accepted
 **Owners:** Yasin (staging), Amin (repository)
 
 ### Context
 
 FileRecord stores path, size and checksum, not file bytes. A file may change after `add` and before `commit`.
 
-### Proposed decision
+### Decision
 
-Staging records metadata at `add`. Repository reads the file at commit time and verifies that its current size and checksum match the staged record. If they differ, commit fails and the user must stage the file again.
+Staging records the path, size and 16-character lowercase FNV-1a 64 checksum of the raw file bytes at `add`. Repository reads the file at commit time and verifies that its current size and checksum match the staged record. If they differ, commit fails and the user must stage the file again.
 
 ### Rationale
 
@@ -146,6 +147,42 @@ A working snapshot captures the intended working files and staging queue, but ne
 ### Consequences
 
 Path validation and restoration must prevent writes outside the repository root. Stash pop removes its stack entry only after successful restoration.
+
+---
+
+## D-008 — Counter-style commit IDs
+
+**Status:** Member A-agreed — not jointly accepted
+**Owner:** Amin
+
+### Decision
+
+Use counter-style commit IDs such as `c1`, `c2`, and `c3`. These are commit identifiers only; they are separate from the FNV-1a 64 digest used to name stored file contents.
+
+### Consequences
+
+- Persist loaded IDs and ensure newly generated IDs do not collide after restart.
+- Persist the next counter value or derive it safely from the loaded IDs.
+- Do not describe this as a team-wide decision until Member B confirms.
+
+---
+
+## D-009 — FNV-1a 64 names for stored file contents
+
+**Status:** Accepted
+**Owners:** Amin and Yasin
+
+### Decision
+
+Name each stored file-content payload using the 16-character lowercase hexadecimal FNV-1a 64 digest of its raw bytes, followed by `.bin`, for example `files/<16-character-fnv1a-digest>.bin`. Keep commit IDs counter-style. Commit metadata maps each repository-relative path to its content digest. Use this same digest as the staged file checksum.
+
+The repository config identifies the algorithm with `payload-digest fnv1a-64`. This is a hash of the raw file bytes, not a Git-compatible object ID. With the per-commit `files/` directories, this naming does not deduplicate content across different commits.
+
+### Consequences
+
+- Store the payload bytes unchanged; `.bin` is only a storage filename convention.
+- Use the same precisely defined checksum algorithm wherever staging and repository code compare file contents.
+- Existing repositories marked with the legacy SHA-256 digest format are unsupported; no automatic migration is performed.
 
 ---
 

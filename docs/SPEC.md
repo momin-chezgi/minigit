@@ -19,6 +19,8 @@
   - Iterators / Traversers
   - All sorting algorithms
 
+The implementation standard for this project is **C++17**.
+
 ---
 
 ## 2. Core Functional Requirements
@@ -42,27 +44,46 @@
   - Verify that the file exists in the working directory.
   - If it exists, enqueue the filename (or its metadata: size + checksum) into a custom Queue.
   - The Queue must be implemented dynamically (preferably using linked nodes or a resizable circular array) from scratch.
+- `minigit rm [filename]`
+  - Enqueue a removal marker for a tracked path; the file need not still exist.
+  - Staging one path twice keeps one queue position. Re-staging a path as a
+    different operation replaces its queued change at that position.
 - `minigit status`
   - Display the contents of the Staging Area **without** dequeuing elements.
   - Implement a dedicated **Iterator** (Iterator Pattern) that traverses the queue from front to rear and prints the contents in order.
 
-### 2.3 Commit History and Branches (Singly Linked List + Pointers)
+### 2.3 Commit History and Branches (Singly Linked Commit Store + Parent IDs)
 **Commands:**
 - `minigit commit -m "message"`
   - Dequeue all files currently in the Staging Area.
   - Create a new **Commit Node** containing:
-    - Unique identifier (numeric ID or simple hash)
+    - Unique identifier within the repository history, preserved across reloads
     - Commit message
     - Timestamp
-    - List of files
-    - Parent pointer (to the previous commit)
-  - Append the new node to the linked list of commits.
+    - Complete tracked-file snapshot
+    - Parent ID (the active branch's previous tip, or empty for a root commit)
+  - The staging queue contains incremental upsert/removal changes. Applying those
+    changes to the parent snapshot produces the new complete snapshot; removing a
+    path that is not present is a no-op.
+  - The linked list stores all commit nodes. Its storage order is independent of
+    ancestry, so branches may diverge. Every commit has zero or one parent; merge
+    commits with multiple parents are an optional future extension.
 - **Branches**
-  - Each branch (e.g., `master` or user-defined branches) is simply a reference/pointer to the tip (latest) commit node in the linked list.
+  - The default branch is named `main`.
+  - Each branch is a reference to a commit ID in the commit store, or empty when
+    unborn. The repository validates that non-empty references exist.
+  - A commit's parent is the active branch tip, not the most recently inserted
+    commit in the global store.
+- **Branch switching**
+  - Switching selects an existing branch and does not change working files.
 - `minigit checkout [commit_id]`
-  - Traverse parent pointers starting from the current HEAD or branch tip until the requested commit ID is found.
-  - Restore the working directory files to the state of that commit.
-  - Move the HEAD pointer to the target commit node.
+  - Find the requested commit in the repository history.
+  - Restore the target snapshot and move the active branch tip to that commit;
+    unlike branch switching, this operation changes a branch reference.
+  - Preserve untracked working files. If restoring a tracked path would overwrite
+    an untracked file, fail without changing the working tree or branch tip.
+  - Restore transactionally: a failure leaves the working tree and branch tip
+    unchanged. The caller must have an empty staging area.
 
 ### 2.4 Stash and Undo (Stack – LIFO)
 **Commands:**
@@ -90,8 +111,16 @@
 ### 2.6 Persistence / Serialization
 - All in-memory data structures (Queue, Stacks, Linked List of commits) must be saved to text or binary files inside the `.minigit` directory.
 - Memory addresses become invalid after program termination.
-- Therefore, every node must be assigned a unique identifier.
-- On reload, the graph and all parent/child links must be reconstructed using these identifiers.
+- Therefore, commits must have stable IDs unique within the repository history.
+- On reload, restore stored IDs and parent IDs before creating new commits; new IDs
+  must not collide with IDs already loaded.
+- `commit_staged` creates a commit in the in-memory model. `save` is the explicit
+  persistence boundary. A save failure leaves the in-memory model unchanged from
+  its pre-save state (including any successful in-memory commit); callers retry
+  `save`, not `commit_staged`. The staging queue remains caller-owned and is not
+  modified by either operation.
+- Persistence must write repository state atomically: a failed save must not
+  replace the last valid on-disk state with a partial one.
 
 ### 2.7 Advanced Features (Optional / Challenge)
 - **Delta Storage**: Store only line-by-line differences between file versions instead of full copies in every commit.
@@ -105,7 +134,8 @@
 | Command                        | Description                                      | Data Structure / Algorithm          |
 |--------------------------------|--------------------------------------------------|-------------------------------------|
 | `minigit init`                 | Create local repository and default branch       | File system                         |
-| `minigit add [file]`           | Add verified file to Staging Area                | Queue (FIFO)                        |
+| `minigit add [file]`            | Stage a verified file upsert                     | Queue (FIFO)                        |
+| `minigit rm [file]`             | Stage removal of a tracked path                  | Queue (FIFO)                        |
 | `minigit status`               | Show Staging Area contents (no dequeue)          | Iterator Pattern                    |
 | `minigit commit -m "..."`      | Create permanent commit and clear Staging Area   | Linked List                         |
 | `minigit checkout [id]`        | Restore project files to a specific commit       | Linked List traversal               |

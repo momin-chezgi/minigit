@@ -51,8 +51,8 @@ This file is the detailed task register. Update task status in this file or in t
 
 - **Owner:** Amin
 - **Priority:** P0
-- **Status:** In Progress
-- **Files:** `src/model/commit.cpp`, `include/minigit/model/commit.hpp`, `test/test_commit_repository.cpp`
+- **Status:** Review
+- **Files:** `src/model/commit.cpp`, `include/minigit/model/commit.hpp`, `test/test_commit_branch_repository.cpp`
 - **Dependencies:** Phase 0 interfaces
 - **Deliverable:** Stable in-memory commit chain and branch value behavior.
 - **Acceptance criteria:**
@@ -66,8 +66,8 @@ This file is the detailed task register. Update task status in this file or in t
 
 - **Owner:** Amin
 - **Priority:** P0
-- **Status:** In Progress
-- **Files:** `src/repository/repository.cpp`, `include/minigit/repository/repository.hpp`, `test/test_commit_repository.cpp`
+- **Status:** Review
+- **Files:** `src/repository/repository.cpp`, `include/minigit/repository/repository.hpp`, `test/test_commit_branch_repository.cpp`
 - **Dependencies:** A1
 - **Deliverable:** Correct in-memory branch and commit operations.
 - **Acceptance criteria:**
@@ -81,7 +81,7 @@ This file is the detailed task register. Update task status in this file or in t
 
 - **Owner:** Amin
 - **Priority:** P0
-- **Status:** Todo
+- **Status:** Review
 - **Files:** `src/repository/repository.cpp`, repository tests
 - **Dependencies:** X1
 - **Deliverable:** `Repository::init` and `Repository::is_initialized`.
@@ -95,7 +95,7 @@ This file is the detailed task register. Update task status in this file or in t
 
 - **Owner:** Amin
 - **Priority:** P0
-- **Status:** Todo
+- **Status:** Review
 - **Files:** repository implementation and new repository detail files
 - **Dependencies:** A1, A2, X1
 - **Deliverable:** Versioned serialization and loading of commits, parent IDs, branches and HEAD.
@@ -110,7 +110,7 @@ This file is the detailed task register. Update task status in this file or in t
 
 - **Owner:** Amin
 - **Priority:** P0
-- **Status:** Todo
+- **Status:** Review
 - **Files:** repository implementation and snapshot helper files
 - **Dependencies:** X1, A4
 - **Deliverable:** Actual file bytes stored for each commit snapshot.
@@ -124,7 +124,7 @@ This file is the detailed task register. Update task status in this file or in t
 
 - **Owner:** Amin
 - **Priority:** P0
-- **Status:** Todo
+- **Status:** Review
 - **Files:** `src/repository/repository.cpp`, repository tests
 - **Dependencies:** A4, A5, X1
 - **Deliverable:** Restore a selected commit snapshot and update HEAD/branch state according to the accepted contract.

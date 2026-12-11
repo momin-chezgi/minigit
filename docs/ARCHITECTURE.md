@@ -2,7 +2,7 @@
 
 ## 1. System overview
 
-MiniGit is a C++23 command-line application built around educational data structures. The commit history uses a custom singly linked list, staging uses a custom FIFO queue, and stash and undo use custom LIFO stacks. A Repository facade owns repository state and persistence. The command dispatcher validates command arguments and delegates operations through public interfaces; it must not implement data structures, persistence, or file restoration itself.
+MiniGit is a C++17 command-line application built around educational data structures. The commit history uses a custom singly linked list, staging uses a custom FIFO queue, and stash and undo use custom LIFO stacks. A Repository facade owns repository state and persistence. The command dispatcher validates command arguments and delegates operations through public interfaces; it must not implement data structures, persistence, or file restoration itself.
 
 The project specification prohibits standard-library containers such as `std::vector`, `std::list`, `std::queue`, and `std::stack`. Required structures, traversers, and sorting algorithms must be implemented from scratch. Standard-library value types, streams, filesystem utilities, callbacks, and smart pointers may be used where they do not replace a required data structure.
 
@@ -37,6 +37,7 @@ The dispatcher receives references to service objects through `CommandServices`.
 ```text
 include/minigit/
 ├── model/commit.hpp
+├── model/branch.hpp
 ├── repository/repository.hpp
 ├── staging/staging_area.hpp
 ├── stash/stash_manager.hpp
@@ -45,9 +46,14 @@ include/minigit/
 
 src/
 ├── model/commit.cpp                  # Member A
+├── model/branch.cpp                  # Member A
 ├── repository/repository.cpp         # Member A
+├── repository/detail/repository_storage.cpp  # Member A
+├── repository/detail/repository_storage.hpp  # Member A
+├── repository/detail/fnv1a.cpp       # Member A
+├── repository/detail/fnv1a.hpp       # Member A
 ├── staging/staging_area.cpp          # Member B
-├── stash/stash_manager.cpp            # Member B
+├── stash/stash_manager.cpp           # Member B
 ├── sorting/sorting_service.cpp       # Member B
 └── cli/command_dispatcher.cpp        # Member A integration
 
@@ -57,7 +63,10 @@ src/sorting/detail/                   # Sorting implementations
 
 test/
 ├── public_headers_compile.cpp
-├── test_commit_repository.cpp
+├── test_commit_branch_repository.cpp
+├── test_fnv1a.cpp
+├── test_repository_storage.cpp
+├── test_repository_persistence.cpp
 ├── test_queue.cpp
 ├── test_stack.cpp
 └── test_sort.cpp
@@ -84,36 +93,35 @@ Examples:
 - `stash` and `stash pop` call StashManager.
 - Sorted listings call SortingService.
 
-## 6. Persistence outline
+## 6. Persistence layout
 
-The repository root contains `.minigit/`. The following is a logical layout proposal; the exact filenames and serialization grammar must be finalized in `docs/INTERFACE_CONTRACT.md`.
+The repository root contains `.minigit/`. Member A implements this versioned, file-based layout, and the shared staging/repository checksum contract uses FNV-1a 64.
 
 ```text
 .minigit/
 ├── config
-├── HEAD
-├── refs/
-│   └── branches/
+├── state
 ├── commits/
 │   └── <commit-id>/
 │       ├── metadata
 │       └── files/
-├── index
-├── stash/
-└── undo/
+│           └── <16-character-fnv1a-digest>.bin
+└── tmp/
 ```
 
-Stable IDs, not memory addresses, are persisted for commits and branch references. Initial commits may store full file snapshots. Delta storage, merge DAGs and garbage collection are outside the MVP.
+The repository uses counter-style commit IDs such as `c1` and `c2`; these are distinct from file-content digests. Its config declares `payload-digest fnv1a-64`. Each commit's versioned metadata maps repository-relative paths to files named by the 16-character lowercase FNV-1a 64 digest of their raw bytes. The payload bytes are stored unchanged. With per-commit `files/` directories, this does not deduplicate identical content across commits.
 
-A `FileRecord` currently contains a repository-relative path, size and checksum; it does not contain file bytes. The agreed MVP behavior is that staging records metadata and commit creation reads the file under the repository root, verifies it still matches the staged metadata, and stores the actual bytes in that commit's snapshot. If a staged file has changed since `add`, commit must fail and ask the user to stage it again.
+Stable IDs, not memory addresses, are persisted for commits and branch references. Full file snapshots are proposed for the MVP. Delta storage, merge DAGs and garbage collection are outside the MVP.
+
+A `FileRecord` contains a repository-relative path, size and checksum; it does not contain file bytes. Staging records a 16-character lowercase FNV-1a 64 checksum of raw file bytes, and commit creation verifies the current file matches that checksum before storing its bytes. If a staged file has changed since `add`, commit fails and asks the user to stage it again.
 
 The `.minigit` directory must never be included in working-tree or stash snapshots.
 
 ## 7. Build and test status
 
-The Makefile uses `-std=c++23`. The `header-check` target checks public-header syntax, and `module-check` checks module translation units for syntax. These checks do not prove that the complete application links or that CLI behavior works.
+The Makefile uses `-std=c++17`. The `header-check` target checks public-header syntax, and `module-check` checks module translation units for syntax. These checks do not prove that the complete application links or that CLI behavior works.
 
-At the inspected checkpoint, the `minigit` target compiles only `main.cpp`; it does not link all module implementations. The `run` target runs test executables and does not launch the MiniGit CLI. A full application link target and command-level tests are therefore required before delivery.
+At the current checkpoint, the `minigit` target compiles only `main.cpp` because the Track B service implementations are still placeholders; it does not link all module implementations. The `run` target builds and runs every test executable but does not launch the MiniGit CLI. A full application link target and command-level tests are therefore required before delivery.
 
 ## 8. Design constraints
 

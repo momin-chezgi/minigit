@@ -1,6 +1,7 @@
 #pragma once
 
 #include "minigit/model/commit.hpp"
+#include "minigit/model/branch.hpp"
 
 #include <filesystem>
 #include <functional>
@@ -9,16 +10,13 @@
 
 namespace minigit {
 
-/** @brief Repository-specific diagnostic suitable for CLI reporting. */
-struct RepositoryError {
-    /** @brief Human-readable failure description. */
-    std::string message;
-};
-
-/** @brief Persistence, branch-reference, and checkout facade. */
+/** @brief In-memory commit and branch model with repository lifecycle operations. */
 class Repository {
 public:
-    /** @brief Open and load an initialized repository at the given root. */
+    /**
+     * @brief Load a valid initialized repository rooted at the given directory.
+     * @throws std::runtime_error If the repository is missing or corrupt.
+     */
     explicit Repository(std::filesystem::path working_directory);
     /** @brief Release loaded state. */
     ~Repository();
@@ -29,20 +27,20 @@ public:
     /** @brief Transfer repository ownership. */
     Repository(Repository&& other) noexcept;
     /** @brief Move-assign repository ownership. */
-    Repository& operator=(Repository&& other) noexcept;
+    auto operator=(Repository&& other) noexcept -> Repository&;
 
     /**
-     * @brief Initialize a repository in the working directory.
-     * @return True if created, false if it already exists.
+     * @brief Create the `.minigit` directory in an existing working directory.
+     * @return True if created, false if `.minigit` already exists as a directory.
      * @throws std::filesystem::filesystem_error If creation fails.
      */
-    static bool init(const std::filesystem::path& working_directory);
-    /** @brief Return whether an initialized repository exists at the root. */
-    static bool is_initialized(const std::filesystem::path& working_directory);
+    static auto init(const std::filesystem::path& working_directory) -> bool;
+    /** @brief Return whether `.minigit` is an existing directory at the root. */
+    static auto is_initialized(const std::filesystem::path& working_directory) -> bool;
     /** @brief Return the active branch name. */
-    BranchName current_branch() const;
+    auto current_branch() -> const BranchName;
     /** @brief Return the active branch tip ID, empty if unborn. */
-    CommitId current_tip() const;
+    auto current_tip() -> const CommitId;
 
     /** @brief Callback for one branch value in repository iteration. */
     using BranchVisitor = std::function<void(const BranchInfo&)>;
@@ -51,25 +49,39 @@ public:
     /** @brief Callback for one tracked file value in repository iteration. */
     using FileVisitor = std::function<void(const FileRecord&)>;
 
-    /** @brief Visit every branch in repository-defined order. */
+    /**
+     * @brief Visit every branch in branch creation order.
+     * @throws std::invalid_argument If visitor is empty.
+     * Visitor exceptions propagate; repository state is unchanged.
+     */
     void for_each_branch(const BranchVisitor& visitor) const;
-    /** @brief Visit commits from current branch tip toward older parents. */
+    /**
+     * @brief Visit commits from current branch tip toward older parents.
+     * @throws std::invalid_argument If visitor is empty.
+     * Visitor exceptions propagate; repository state is unchanged.
+     */
     void for_each_commit(const CommitVisitor& visitor) const;
-    /** @brief Visit files in the current commit snapshot, if one exists. */
+    /**
+     * @brief Visit files in the current branch tip's complete snapshot, if one exists.
+     * @throws std::invalid_argument If visitor is empty.
+     * Visitor exceptions propagate; repository state is unchanged.
+     */
     void for_each_tracked_file(const FileVisitor& visitor) const;
 
     /**
-     * @brief Create and persist a commit from a caller-owned staged range.
+     * @brief Create an in-memory commit from caller-owned incremental staged changes.
      * @param message Non-empty commit message.
-     * @param staged_files Range remains owned by the caller.
+     * @param staged_files Range remains owned by the caller; remove changes delete paths.
      * @return New commit ID.
      * @throws std::invalid_argument If message or file paths are invalid.
-     * @throws std::runtime_error If creating or persisting the commit fails.
-     * The caller clears staging only after this call succeeds.
+     * Commits are not persisted until save() succeeds.
+     * The caller clears staging only after this operation succeeds. A later save
+     * failure leaves this in-memory commit intact; retry save(), not this method.
      */
-    CommitId commit_staged(
+    auto commit_staged(
         const std::string& message,
-        const FileRecordRange& staged_files);
+        const FileRecordRange& staged_files)
+        -> CommitId;
 
     /**
      * @brief Create a unique branch at the current tip.
@@ -77,19 +89,31 @@ public:
      * @throws std::runtime_error If the name is already in use.
      */
     void create_branch(const BranchName& name);
-    /** @brief Switch active branch; throws std::out_of_range if absent. */
+    /**
+     * @brief Switch the active branch without changing the working tree.
+     * @throws std::out_of_range If absent.
+     */
     void switch_branch(const BranchName& name);
     /**
-     * @brief Restore a commit snapshot and move the active branch tip.
+     * @brief Restore a commit snapshot and move the active branch tip to it.
+     * This follows the simplified branch-tip model; it does not create a detached HEAD.
      * @throws std::out_of_range If target ID is absent.
-     * @throws std::runtime_error If restoration or persistence fails.
-     * Caller must ensure the staging area is clean before checkout.
+     * @throws std::runtime_error If the worktree conflicts or restoration fails.
+     * @throws std::filesystem::filesystem_error If path or filesystem validation fails.
+     * The caller must ensure staging is clean. Unlike switch_branch, checkout
+     * changes the active branch's tip and restores the commit's files. Existing
+     * modifications to tracked files and untracked target collisions are rejected
+     * before mutation. Restoration and persistence errors attempt worktree rollback
+     * and surface rollback failures explicitly.
      */
     void checkout(const CommitId& target_id);
-    /** @brief Persist loaded repository metadata and references. */
+    /**
+     * @brief Persist repository state.
+     * @throws std::runtime_error On metadata or payload publication failure.
+     */
     void save();
     /** @brief Return the working-directory root. */
-    const std::filesystem::path& root() const noexcept;
+    [[nodiscard]] auto root() const noexcept -> const std::filesystem::path&;
 
 private:
     struct Impl;

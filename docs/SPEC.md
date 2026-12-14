@@ -19,7 +19,7 @@
   - Iterators / Traversers
   - All sorting algorithms
 
-The implementation standard for this project is **C++17**.
+The implementation standard for this project is **C++23**.
 
 ---
 

@@ -31,7 +31,7 @@ See `docs/phases/PHASE0_COMPLETION.md` for the completion report and caveats.
 
 ## Phase 1 — In-memory model and staging workflow
 
-**Status: In progress.**
+**Status: Completed.**
 
 ### Objective
 
@@ -69,7 +69,7 @@ Complete the in-memory commit/branch model and staging service, then connect the
 
 ## Phase 2 — Persistence and reload
 
-**Status: In progress. Repository persistence, snapshots and checkout are implemented and tested; staging, stash and undo persistence remain pending.**
+**Status: Completed for Repository and staging/stash state. Undo persistence remains pending.**
 
 ### Objective
 
@@ -108,7 +108,7 @@ Persist repository state and supporting data structures so a new process can rec
 
 ## Phase 3 — Mandatory command implementation
 
-**Status: Pending; implementation can overlap with Phase 2 where dependencies permit.**
+**Status: In progress. Track A CLI composition is implemented; sorting and undo remain pending.**
 
 ### Objective
 

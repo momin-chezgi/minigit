@@ -6,7 +6,7 @@
 
 **Architecture:** Add a private repository-storage component that encodes versioned text metadata and per-commit raw payload files. `Repository` owns an in-memory model plus full snapshot bytes, delegates disk transactions to the storage component, and publishes one root state manifest last. Checkout preflights conflicts, prepares backups and target files, restores the working tree, and persists the new branch tip with rollback on failure.
 
-**Tech Stack:** C++17, `std::filesystem`, FNV-1a 64, Makefile, assertion-based C++ tests.
+**Tech Stack:** C++23, `std::filesystem`, FNV-1a 64, Makefile, assertion-based C++ tests.
 
 ## Global Constraints
 
@@ -18,7 +18,7 @@
 - Checkout restores the target snapshot and moves the active branch tip; it is not detached HEAD.
 - Reject checkout conflicts that would overwrite modified tracked files or conflicting untracked files.
 - Do not implement Member B's staging serialization, stash/undo persistence, or sorting.
-- The project currently builds with `-std=c++17`; use the existing Makefile and public API patterns.
+- The project currently builds with `-std=c++23`; use the existing Makefile and public API patterns.
 
 ---
 

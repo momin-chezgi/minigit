@@ -6,7 +6,7 @@
 
 **Architecture:** Add one private `fnv1a_hex(std::string_view) -> std::string` helper, change all persisted/configured digest markers to `fnv1a-64`, and make repository, storage, and tests share that 16-character lowercase hex contract. Preserve commit IDs and the existing repository layout except for digest names and format markers.
 
-**Tech Stack:** C++17, custom FNV-1a implementation, Makefile, assertion-based C++ tests.
+**Tech Stack:** C++23, custom FNV-1a implementation, Makefile, assertion-based C++ tests.
 
 ## Global Constraints
 

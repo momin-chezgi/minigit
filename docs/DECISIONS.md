@@ -59,7 +59,7 @@ This keeps the public staging value small and avoids silently committing a versi
 
 ## D-003 — Full snapshots for the MVP
 
-**Status:** Proposed — confirm before persistence implementation  
+**Status:** Accepted
 **Owner:** Amin
 
 ### Decision
@@ -80,7 +80,7 @@ The assignment permits simple persistence and lists delta storage as an advanced
 
 ## D-004 — Checkout semantics
 
-**Status:** Proposed — blocking decision  
+**Status:** Accepted
 **Owners:** Both
 
 ### Context
@@ -118,7 +118,7 @@ Tests and command output must use the same order.
 
 ## D-006 — Undo scope and representation
 
-**Status:** Proposed — blocking decision  
+**Status:** Proposed — blocking decision
 **Owner:** Yasin; Amin reviews command integration
 
 ### Context
@@ -137,7 +137,7 @@ Do not record a command as undoable until its inverse has been implemented and t
 
 ## D-007 — Stash snapshot boundary
 
-**Status:** Proposed — confirm before implementation  
+**Status:** Accepted
 **Owner:** Yasin
 
 ### Proposed decision
@@ -152,7 +152,7 @@ Path validation and restoration must prevent writes outside the repository root.
 
 ## D-008 — Counter-style commit IDs
 
-**Status:** Member A-agreed — not jointly accepted
+**Status:** Accepted
 **Owner:** Amin
 
 ### Decision

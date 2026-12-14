@@ -2,7 +2,7 @@
 
 **Course:** Data Structures — Midterm Project  
 **Team:** 2 members  
-**Language:** C++17  
+**Language:** C++23  
 **Repository:** https://github.com/momin-chezgi/minigit  
 **Planning branch:** `docs/independent_tracks`  
 **Deadline:** 12 December 2026
@@ -55,8 +55,10 @@ One person may help review or test another module, but each implementation task 
 
 ## 4. Branching and integration
 
-- `main` is the stable integration branch.
-- `docs/independent_tracks` is the current planning/documentation branch.
+- `main` is the stable integration branch and final merge target.
+- `momin` is the Track A implementation branch for model, repository, persistence, checkout and CLI composition.
+- `yasin` is the Track B implementation branch for staging, stash/undo and sorting.
+- `docs/independent_tracks` is the planning/documentation branch.
 - Use short-lived feature branches for implementation.
 - Only the designated integration owner merges completed pull requests into `main`.
 - Do not commit directly to `main`.

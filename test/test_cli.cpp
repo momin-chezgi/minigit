@@ -1,6 +1,6 @@
 #include "minigit/cli/command_dispatcher.hpp"
 
-#include "common.h"
+#include "common.hpp"
 
 #include <chrono>
 #include <filesystem>

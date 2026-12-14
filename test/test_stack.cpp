@@ -1,8 +1,8 @@
 // To run this test:
 // g++ -std=c++23 test/test_stack.cpp -o /tmp/test_stack && /tmp/test_stack
 
-#include "stash/detail/stack.h"
-#include "common.h"
+#include "stash/detail/stack.hpp"
+#include "common.hpp"
 
 namespace {
 void test_is_empty_stack_behaves_correctly() {

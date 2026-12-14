@@ -1,7 +1,7 @@
 #include "minigit/stash/stash_manager.hpp"
 
-#include "staging/detail/queue.h"
-#include "stash/detail/stack.h"
+#include "staging/detail/queue.hpp"
+#include "stash/detail/stack.hpp"
 
 #include <filesystem>
 #include <fstream>

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "minigit/model/commit.hpp"
+#include "minigit/model/branch.hpp"
 
 #include <functional>
 

@@ -70,5 +70,9 @@ Testing/
 #config files in the .vscode/ directory
 .vscode/
 
+#.clangd for the language server
+.clangd
+compile_flags.txt
+
 #stop tracking .superpowers directory
 .superpowers/

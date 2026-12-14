@@ -3,8 +3,8 @@
 
 #include <string>
 
-#include "staging/detail/queue.h"
-#include "common.h"
+#include "staging/detail/queue.hpp"
+#include "common.hpp"
 
 namespace {
 

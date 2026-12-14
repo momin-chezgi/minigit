@@ -2,7 +2,7 @@
 
 ## 1. System overview
 
-MiniGit is a C++17 command-line application built around educational data structures. The commit history uses a custom singly linked list, staging uses a custom FIFO queue, and stash and undo use custom LIFO stacks. A Repository facade owns repository state and persistence. The command dispatcher validates command arguments and delegates operations through public interfaces; it must not implement data structures, persistence, or file restoration itself.
+MiniGit is a C++23 command-line application built around educational data structures. The commit history uses a custom singly linked list, staging uses a custom FIFO queue, and stash and undo use custom LIFO stacks. A Repository facade owns repository state and persistence. The command dispatcher validates command arguments and delegates operations through public interfaces; it must not implement data structures, persistence, or file restoration itself.
 
 The project specification prohibits standard-library containers such as `std::vector`, `std::list`, `std::queue`, and `std::stack`. Required structures, traversers, and sorting algorithms must be implemented from scratch. Standard-library value types, streams, filesystem utilities, callbacks, and smart pointers may be used where they do not replace a required data structure.
 
@@ -119,9 +119,9 @@ The `.minigit` directory must never be included in working-tree or stash snapsho
 
 ## 7. Build and test status
 
-The Makefile uses `-std=c++17`. The `header-check` target checks public-header syntax, and `module-check` checks module translation units for syntax. These checks do not prove that the complete application links or that CLI behavior works.
+The Makefile uses `-std=c++23`. The `header-check` target checks public-header syntax, and `module-check` checks module translation units for syntax. These checks do not prove that the complete application links or that CLI behavior works.
 
-At the current checkpoint, the `minigit` target compiles only `main.cpp` because the Track B service implementations are still placeholders; it does not link all module implementations. The `run` target builds and runs every test executable but does not launch the MiniGit CLI. A full application link target and command-level tests are therefore required before delivery.
+At the current checkpoint, the `momin` executable links the Track A repository and CLI modules, but its sorting service is still a temporary blocker and `undo` inverses are not wired. The `run` target currently executes the core unit suites and does not launch the MiniGit CLI or run `test_cli`. `make test_cli && ./test_cli` is the available command-level verification target until Track B integration and aggregate Makefile wiring are complete.
 
 ## 8. Design constraints
 

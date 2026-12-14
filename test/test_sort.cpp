@@ -1,13 +1,13 @@
-#include "common.h"
+#include "common.hpp"
 
 #include <cstddef>
 
-#include "sorting/detail/counting_sort.h"
-#include "sorting/detail/insertion_sort.h"
-#include "sorting/detail/merge_sort.h"
-#include "sorting/detail/quick_sort.h"
-#include "sorting/detail/radix_sort.h"
-#include "sorting/detail/selection_sort.h"
+#include "sorting/detail/counting_sort.hpp"
+#include "sorting/detail/insertion_sort.hpp"
+#include "sorting/detail/merge_sort.hpp"
+#include "sorting/detail/quick_sort.hpp"
+#include "sorting/detail/radix_sort.hpp"
+#include "sorting/detail/selection_sort.hpp"
 
 
 

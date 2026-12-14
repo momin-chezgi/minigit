@@ -1,7 +1,7 @@
 #include "minigit/repository/repository.hpp"
 #include "minigit/staging/staging_area.hpp"
 
-#include "common.h"
+#include "common.hpp"
 
 #include <chrono>
 #include <filesystem>

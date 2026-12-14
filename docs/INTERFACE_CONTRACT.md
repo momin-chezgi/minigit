@@ -202,7 +202,27 @@ The dispatcher:
 
 It must not manipulate queue links, stack entries, repository metadata files or commit nodes directly.
 
-## 11. Change request template
+## 11. Branch and integration contract
+
+The repository has the following integration roles:
+
+- `main`: stable integration and final submission branch. It must contain an end-to-end build with no temporary sorting or undo stubs.
+- `momin`: Track A branch owned by Amin. It implements CommitHistory, Repository, persistence, snapshots, checkout, application composition and CommandDispatcher integration.
+- `yasin`: Track B branch owned by Yasin Saeedi. It owns StagingArea, stash/WorkingSnapshot, undo records/inverses and the concrete SortingService.
+
+Track A may be integrated before Track B, but sorted and undo CLI behavior is not considered implemented until a concrete Track B implementation is linked into the executable and passes command-level tests.
+
+The current `momin` executable uses a temporary unimplemented SortingService. This is a deliberate blocker, not a successful implementation of `branch`, `log --date-order` or `ls-files --sort=size`. The dispatcher also returns a nonzero result for `undo` until supported inverses are defined and wired.
+
+Before merging a Track A or Track B implementation into `main`, both members must:
+
+1. Confirm that public headers and behavior match this contract.
+2. Run the relevant unit and CLI suites.
+3. Replace temporary stubs.
+4. Add the Track B suites to the appropriate aggregate Makefile targets.
+5. Record the integration result in the task board.
+
+## 12. Change request template
 
 Before changing a shared interface, record:
 

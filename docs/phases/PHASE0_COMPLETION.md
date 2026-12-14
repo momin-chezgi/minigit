@@ -20,7 +20,7 @@ Phase 0 established the architecture and public interfaces needed for parallel i
 | Criterion                                                                 | Status                            | Notes                                                                            |
 | ------------------------------------------------------------------------- | --------------------------------- | -------------------------------------------------------------------------------- |
 | Public interfaces for core modules exist                                  | Done                              | Headers exist under `include/minigit/`.                                          |
-| Architecture note covers boundaries, data structures and source ownership | Done                              | See `docs/ARCHITECTURE.md`; the project standard is C++17.                       |
+| Architecture note covers boundaries, data structures and source ownership | Done                              | See `docs/ARCHITECTURE.md`; the project standard is C++23.                       |
 | Public headers compile                                                    | Implemented; rerun before release | `make header-check` checks public-header syntax.                                 |
 | Module translation units compile syntactically                            | Implemented; rerun before release | `make module-check` checks syntax, not final application linking.                |
 | Foundational Queue, Stack and sorting tests exist                         | Implemented; rerun before release | See `test/test_queue.cpp`, `test/test_stack.cpp`, and `test/test_sort.cpp`.      |

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "minigit/model/branch.hpp"
 #include "minigit/staging/staging_area.hpp"
 
 #include <cstddef>

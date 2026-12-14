@@ -1,6 +1,6 @@
 #include "minigit/staging/staging_area.hpp"
 
-#include "staging/detail/queue.h"
+#include "staging/detail/queue.hpp"
 
 #include <cstdint>
 #include <filesystem>

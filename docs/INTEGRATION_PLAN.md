@@ -119,3 +119,38 @@ Before delivery:
 - [ ] Technical documentation matches the code.
 - [ ] Submission ZIP includes source, tests and required documentation.
 - [ ] Both members can explain their modules and the shared interfaces.
+
+## 9. Approved integration scope — 15 December 2026
+
+Complete the executable and persistence integration for Days 1–3 and the
+code-verifiable Day 4 checks. Undo remains explicitly out of scope until the
+team agrees its reversible-command set and inverse behavior. Submission ZIP
+creation and oral rehearsal remain team responsibilities.
+
+### Runtime and persistence wiring
+
+- Construct the concrete sorting service with `make_sorting_service()` in
+  `main.cpp` and keep it alive for the lifetime of `CommandDispatcher`.
+- Preserve the existing repository, staging and stash ownership boundaries.
+- Do not change Undo behavior or its public semantics.
+
+### Verification
+
+- Run repository-storage and repository-restart tests from the aggregate
+  Makefile targets.
+- Exercise the built `minigit` executable in fresh processes using a temporary
+  repository. Cover init, staged-state persistence, status, commit, restart,
+  checkout, sorted commands, and stash/pop restoration.
+- Verify sorted CLI output through the concrete service; do not treat a stub
+  that reports a dependency blocker as successful integration.
+- Make the clean target remove generated binaries with the supported GNU Make
+  environment.
+
+### Contract and status updates
+
+- Keep the documented SortingService factory and UndoRecord data shape aligned
+  with their public headers. Record Undo semantics as unresolved.
+- Update README and architecture build/runtime descriptions to match the
+  executable and aggregate test targets.
+- Mark execution and task-board criteria complete only after their corresponding
+  tests pass. Leave Undo, ZIP creation and oral rehearsal pending.

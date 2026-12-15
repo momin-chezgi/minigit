@@ -4,14 +4,18 @@
 #include "minigit/staging/staging_area.hpp"
 #include "minigit/stash/stash_manager.hpp"
 
-#include "common.h"
+#include "common.hpp"
 
+#include <atomic>
 #include <chrono>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <iostream>
+#include <sstream>
 #include <stdexcept>
 #include <string>
-#include <thread>
+#include <system_error>
 
 using namespace minigit;
 
@@ -20,10 +24,13 @@ namespace {
 class TempDir {
 public:
     explicit TempDir(const std::string& label) {
+        static std::atomic<std::uint64_t> unique_counter{0};
+        const std::uint64_t id = ++unique_counter;
         const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
         path_ = std::filesystem::temp_directory_path() /
-                ("minigit_sort_" + label + "_" + std::to_string(stamp));
-        std::filesystem::create_directories(path_);
+                ("minigit_sort_" + label + "_" + std::to_string(stamp) + "_" + std::to_string(id));
+        const bool created = std::filesystem::create_directories(path_);
+        expect(created, "failed to create unique temporary directory: " + path_.string());
     }
 
     ~TempDir() {
@@ -51,6 +58,48 @@ public:
 private:
     std::filesystem::path path_;
 };
+
+// Rewrite the persisted nanosecond timestamp (line 6) in .minigit/commits/<id>/metadata
+// so tests can construct deterministic timestamps without wall-clock sleeps.
+void set_commit_timestamp_nanos(
+    const std::filesystem::path& repo_root,
+    const CommitId& commit_id,
+    std::int64_t nanos) {
+
+    const std::filesystem::path meta_path =
+        repo_root / ".minigit" / "commits" / commit_id / "metadata";
+
+    std::ifstream in(meta_path, std::ios::binary);
+    expect(in.is_open(), "failed to open commit metadata: " + meta_path.string());
+
+    std::ostringstream rewritten;
+    std::string line;
+    int line_number = 0;
+    bool replaced = false;
+    while (std::getline(in, line)) {
+        ++line_number;
+        if (line_number == 6) {
+            rewritten << nanos << '\n';
+            replaced = true;
+        } else {
+            rewritten << line << '\n';
+        }
+    }
+    in.close();
+    expect(replaced, "commit metadata did not contain expected timestamp line");
+
+    std::ofstream out(meta_path, std::ios::binary | std::ios::trunc);
+    expect(out.is_open(), "failed to rewrite commit metadata: " + meta_path.string());
+    const std::string content = rewritten.str();
+    out.write(content.data(), static_cast<std::streamsize>(content.size()));
+    expect(out.good(), "failed while writing commit metadata: " + meta_path.string());
+}
+
+std::chrono::system_clock::time_point time_from_nanos(std::int64_t nanos) {
+    return std::chrono::system_clock::time_point(
+        std::chrono::duration_cast<std::chrono::system_clock::duration>(
+            std::chrono::nanoseconds(nanos)));
+}
 
 void test_empty_and_single_element_repository() {
     TempDir dir("empty_single");
@@ -85,13 +134,14 @@ void test_empty_and_single_element_repository() {
     }
     expect(threw_file, "empty file visitor should throw invalid_argument");
 
-    // Unborn repo: 1 branch ("main"), 0 commits, 0 tracked files.
-    std::string branches;
+    // Unborn repo: 1 branch ("main" with empty tip), 0 commits, 0 tracked files.
+    std::size_t branch_count = 0;
     sorting->for_each_branch_sorted(repo, [&](const BranchInfo& b) {
-        if (!branches.empty()) branches += ",";
-        branches += b.name;
+        expect(b.name == "main", "new repo should list only main branch");
+        expect(b.tip_id.empty(), "unborn main branch should have empty tip_id");
+        ++branch_count;
     });
-    expect(branches == "main", "new repo should list only main branch");
+    expect(branch_count == 1, "unborn repo should visit exactly 1 branch");
 
     std::size_t commit_count = 0;
     sorting->for_each_commit_date_ordered(repo, [&](const CommitInfo&) { ++commit_count; });
@@ -101,49 +151,92 @@ void test_empty_and_single_element_repository() {
     sorting->for_each_file_size_sorted(repo, [&](const FileRecord&) { ++file_count; });
     expect(file_count == 0, "unborn repo should visit 0 tracked files");
 
-    // Single commit with single file.
+    // Single commit with single file: verify full struct forwarding.
     dir.write_file("solo.txt", "only");
     StagingArea staging(dir.path());
-    (void)staging.add("solo.txt");
-    const CommitId c1 = repo.commit_staged("first", staging);
+    const FileRecord staged_solo = staging.add("solo.txt");
+    const CommitId c1 = repo.commit_staged("first message", staging);
     staging.clear();
 
-    std::string single_commit;
-    sorting->for_each_commit_date_ordered(repo, [&](const CommitInfo& c) {
-        single_commit += c.id;
+    sorting->for_each_branch_sorted(repo, [&](const BranchInfo& b) {
+        expect(b.name == "main" && b.tip_id == c1,
+               "main branch should forward updated tip_id");
     });
-    expect(single_commit == c1, "single commit should be visited");
 
-    std::string single_file;
-    sorting->for_each_file_size_sorted(repo, [&](const FileRecord& f) {
-        single_file += f.path;
+    std::size_t visited_commits = 0;
+    sorting->for_each_commit_date_ordered(repo, [&](const CommitInfo& c) {
+        expect(c.id == c1, "single commit id should match");
+        expect(c.message == "first message", "single commit message should be forwarded");
+        expect(c.parent_id.empty(), "root commit parent_id should be empty");
+        ++visited_commits;
     });
-    expect(single_file == "solo.txt", "single tracked file should be visited");
+    expect(visited_commits == 1, "single commit should be visited once");
+
+    std::size_t visited_files = 0;
+    sorting->for_each_file_size_sorted(repo, [&](const FileRecord& f) {
+        expect(f.path == "solo.txt", "single file path should match");
+        expect(f.size_bytes == 4, "single file size should match");
+        expect(f.checksum == staged_solo.checksum, "single file checksum should be forwarded");
+        expect(f.change == FileRecord::Change::upsert, "tracked file change should be upsert");
+        ++visited_files;
+    });
+    expect(visited_files == 1, "single tracked file should be visited once");
 }
 
-void test_branch_alphabetical_sorting() {
-    TempDir dir("branches");
+void test_branch_sorting_growth_and_full_fields() {
+    TempDir dir("branches_growth");
     expect(Repository::init(dir.path()), "init should succeed");
 
     Repository repo(dir.path());
-    repo.create_branch("zeta");
-    repo.create_branch("alpha");
-    repo.create_branch("feature-2");
-    repo.create_branch("beta");
-    repo.create_branch("feature-1");
+    // Create one branch while unborn (empty tip_id).
+    repo.create_branch("unborn-br");
+
+    // Create commit c1 on main, then create 10 more branches (12 total > initial DynamicArray capacity 8).
+    dir.write_file("a.txt", "hello");
+    StagingArea staging(dir.path());
+    (void)staging.add("a.txt");
+    const CommitId c1 = repo.commit_staged("base", staging);
+    staging.clear();
+
+    const char* branch_names[] = {
+        "zeta", "alpha", "theta", "beta", "iota",
+        "gamma", "delta", "epsilon", "eta", "kappa"
+    };
+    for (const char* name : branch_names) {
+        repo.create_branch(name);
+    }
+
+    // Advance main to c2 so branches have three distinct tip_ids ("", c1, c2).
+    dir.write_file("a.txt", "updated");
+    (void)staging.add("a.txt");
+    const CommitId c2 = repo.commit_staged("advance main", staging);
+    staging.clear();
+
+    const char* expected_names[12] = {
+        "alpha", "beta", "delta", "epsilon", "eta", "gamma",
+        "iota", "kappa", "main", "theta", "unborn-br", "zeta"
+    };
 
     auto sorting = make_sorting_service();
-    std::string order;
+    std::size_t index = 0;
     sorting->for_each_branch_sorted(repo, [&](const BranchInfo& b) {
-        if (!order.empty()) order += ",";
-        order += b.name;
+        expect(index < 12, "unexpected extra branch");
+        expect(b.name == expected_names[index],
+               "branch order mismatch at index " + std::to_string(index));
+        if (b.name == "unborn-br") {
+            expect(b.tip_id.empty(), "unborn-br should forward empty tip_id");
+        } else if (b.name == "main") {
+            expect(b.tip_id == c2, "main should forward tip_id c2");
+        } else {
+            expect(b.tip_id == c1, "feature branch should forward tip_id c1");
+        }
+        ++index;
     });
-    expect(order == "alpha,beta,feature-1,feature-2,main,zeta",
-           "branches must be sorted in ascending alphabetical order");
+    expect(index == 12, "all 12 branches (exercising DynamicArray growth) must be visited");
 }
 
-void test_commit_date_ordering_and_tie_breaking() {
-    TempDir dir("commits");
+void test_commit_date_ordering_controlled_timestamps_and_tie_break() {
+    TempDir dir("commits_controlled");
     expect(Repository::init(dir.path()), "init should succeed");
 
     Repository repo(dir.path());
@@ -151,92 +244,139 @@ void test_commit_date_ordering_and_tie_breaking() {
 
     dir.write_file("a.txt", "1");
     (void)staging.add("a.txt");
-    const CommitId c1 = repo.commit_staged("first", staging);
+    const CommitId c1 = repo.commit_staged("msg-1", staging);
     staging.clear();
-
-    // Sleep briefly so timestamps advance deterministically across commits.
-    std::this_thread::sleep_for(std::chrono::milliseconds(15));
 
     dir.write_file("a.txt", "22");
     (void)staging.add("a.txt");
-    const CommitId c2 = repo.commit_staged("second", staging);
+    const CommitId c2 = repo.commit_staged("msg-2", staging);
     staging.clear();
-
-    std::this_thread::sleep_for(std::chrono::milliseconds(15));
 
     dir.write_file("a.txt", "333");
     (void)staging.add("a.txt");
-    const CommitId c3 = repo.commit_staged("third", staging);
+    const CommitId c3 = repo.commit_staged("msg-3", staging);
     staging.clear();
 
+    dir.write_file("a.txt", "4444");
+    (void)staging.add("a.txt");
+    const CommitId c4 = repo.commit_staged("msg-4", staging);
+    staging.clear();
+
+    repo.save();
+
+    // Assign deterministic timestamps that are NOT aligned with commit IDs,
+    // plus an exact timestamp tie between c3 and c4:
+    //   c2: 1s (earliest)
+    //   c3: 2s (tied -> smaller ID comes first)
+    //   c4: 2s (tied -> larger ID comes second)
+    //   c1: 3s (latest, even though ID is c1)
+    constexpr std::int64_t kT1 = 1000000000LL;
+    constexpr std::int64_t kT2 = 2000000000LL;
+    constexpr std::int64_t kT3 = 3000000000LL;
+    set_commit_timestamp_nanos(dir.path(), c1, kT3);
+    set_commit_timestamp_nanos(dir.path(), c2, kT1);
+    set_commit_timestamp_nanos(dir.path(), c3, kT2);
+    set_commit_timestamp_nanos(dir.path(), c4, kT2);
+
+    Repository reloaded(dir.path());
     auto sorting = make_sorting_service();
-    std::string order;
-    std::chrono::system_clock::time_point prev_time = std::chrono::system_clock::time_point::min();
-    bool has_prev = false;
 
-    sorting->for_each_commit_date_ordered(repo, [&](const CommitInfo& c) {
-        if (has_prev) {
-            expect(!(c.timestamp < prev_time), "commit timestamps must be non-decreasing");
-        }
-        prev_time = c.timestamp;
-        has_prev = true;
-        if (!order.empty()) order += ",";
-        order += c.id;
+    const CommitId expected_ids[4] = {c2, c3, c4, c1};
+    const char* expected_msgs[4] = {"msg-2", "msg-3", "msg-4", "msg-1"};
+    const CommitId expected_parents[4] = {c1, c2, c3, ""};
+    const std::int64_t expected_nanos[4] = {kT1, kT2, kT2, kT3};
+
+    std::size_t index = 0;
+    sorting->for_each_commit_date_ordered(reloaded, [&](const CommitInfo& c) {
+        expect(index < 4, "unexpected extra commit");
+        expect(c.id == expected_ids[index],
+               "commit order mismatch at index " + std::to_string(index) + ": got " + c.id);
+        expect(c.message == expected_msgs[index], "commit message must be forwarded accurately");
+        expect(c.parent_id == expected_parents[index], "commit parent_id must be forwarded accurately");
+        expect(c.timestamp == time_from_nanos(expected_nanos[index]),
+               "commit timestamp must be forwarded accurately");
+        ++index;
     });
-
-    // Repository::for_each_commit traverses newest -> oldest, so SortingService must
-    // order them ascending (oldest -> newest).
-    expect(order == c1 + "," + c2 + "," + c3,
-           "commits must be sorted in ascending timestamp order (oldest to newest)");
+    expect(index == 4, "all 4 commits must be visited");
 }
 
-void test_file_size_radix_sorting_and_path_tie_breaking() {
-    TempDir dir("files");
+void test_file_size_radix_sorting_growth_ties_and_full_fields() {
+    TempDir dir("files_growth");
     expect(Repository::init(dir.path()), "init should succeed");
 
     Repository repo(dir.path());
     StagingArea staging(dir.path());
 
-    // Create files out of size order, including 0 bytes, equal-size ties, and >65535 bytes
-    // (exercises multiple radix byte passes cleanly).
-    dir.write_file("large.bin", std::string(70000, 'L'));
-    dir.write_file("zeta.txt", "12345");
-    dir.write_file("medium.bin", std::string(300, 'M'));
-    dir.write_file("alpha.txt", "abcde");
-    dir.write_file("empty.txt", "");
-    dir.write_file("mid.txt", "12345");
-    dir.write_file("tiny.txt", "x");
+    // 10 files (> DynamicArray initial capacity 8), out of size order, including:
+    // - 0-byte empty file
+    // - 3-way tie at size 5 (zeta.txt, alpha.txt, mid.txt)
+    // - 2-way tie at size 10 (b10.txt, a10.txt)
+    // - multi-byte sizes (300, 70000) to exercise LSD radix byte passes
+    struct FileSpec {
+        const char* path;
+        std::string content;
+        std::string expected_checksum;
+    };
 
-    (void)staging.add("large.bin");
-    (void)staging.add("zeta.txt");
-    (void)staging.add("medium.bin");
-    (void)staging.add("alpha.txt");
-    (void)staging.add("empty.txt");
-    (void)staging.add("mid.txt");
-    (void)staging.add("tiny.txt");
+    FileSpec inputs[10] = {
+        {"large.bin", std::string(70000, 'L'), ""},
+        {"zeta.txt", "12345", ""},
+        {"b10.txt", "0123456789", ""},
+        {"medium.bin", std::string(300, 'M'), ""},
+        {"alpha.txt", "abcde", ""},
+        {"empty.txt", "", ""},
+        {"a10.txt", "abcdefghij", ""},
+        {"mid.txt", "54321", ""},
+        {"tiny.txt", "x", ""},
+        {"two.txt", "xy", ""}
+    };
+
+    for (std::size_t i = 0; i < 10; ++i) {
+        dir.write_file(inputs[i].path, inputs[i].content);
+        const FileRecord staged = staging.add(inputs[i].path);
+        inputs[i].expected_checksum = staged.checksum;
+    }
+
     (void)repo.commit_staged("mixed sizes", staging);
     staging.clear();
 
-    auto sorting = make_sorting_service();
-    std::string order;
-    std::size_t prev_size = 0;
-    bool has_prev = false;
+    const char* expected_order[10] = {
+        "empty.txt", "tiny.txt", "two.txt",
+        "alpha.txt", "mid.txt", "zeta.txt",
+        "a10.txt", "b10.txt",
+        "medium.bin", "large.bin"
+    };
 
+    auto find_spec = [&](const std::string& path) -> const FileSpec& {
+        for (std::size_t i = 0; i < 10; ++i) {
+            if (path == inputs[i].path) {
+                return inputs[i];
+            }
+        }
+        throw std::runtime_error("unexpected file path: " + path);
+    };
+
+    auto sorting = make_sorting_service();
+    std::size_t index = 0;
+    std::size_t prev_size = 0;
     sorting->for_each_file_size_sorted(repo, [&](const FileRecord& f) {
-        if (has_prev) {
+        expect(index < 10, "unexpected extra file");
+        expect(f.path == expected_order[index],
+               "file order mismatch at index " + std::to_string(index) + ": got " + f.path);
+        const FileSpec& spec = find_spec(f.path);
+        expect(f.size_bytes == spec.content.size(), "file size_bytes must be forwarded accurately");
+        expect(f.checksum == spec.expected_checksum, "file checksum must be forwarded accurately");
+        expect(f.change == FileRecord::Change::upsert, "tracked file change must be upsert");
+        if (index > 0) {
             expect(f.size_bytes >= prev_size, "file sizes must be non-decreasing");
         }
         prev_size = f.size_bytes;
-        has_prev = true;
-        if (!order.empty()) order += ",";
-        order += f.path;
+        ++index;
     });
-
-    expect(order == "empty.txt,tiny.txt,alpha.txt,mid.txt,zeta.txt,medium.bin,large.bin",
-           "files must be sorted ascending by size, then by path for ties");
+    expect(index == 10, "all 10 tracked files (exercising DynamicArray growth) must be visited");
 }
 
-void test_multi_repo_reuse_exception_propagation_and_dispatcher_wiring() {
+void test_multi_repo_exceptions_and_command_dispatcher_execution() {
     TempDir dir1("repo1");
     TempDir dir2("repo2");
     expect(Repository::init(dir1.path()), "init repo1");
@@ -244,41 +384,98 @@ void test_multi_repo_reuse_exception_propagation_and_dispatcher_wiring() {
 
     Repository repo1(dir1.path());
     Repository repo2(dir2.path());
-    repo1.create_branch("b-one");
-    repo2.create_branch("a-two");
+    StagingArea staging1(dir1.path());
+
+    dir1.write_file("big.txt", "123456");
+    dir1.write_file("small.txt", "ab");
+    (void)staging1.add("big.txt");
+    (void)staging1.add("small.txt");
+    const CommitId r1_c1 = repo1.commit_staged("commit one", staging1);
+    staging1.clear();
+    repo1.create_branch("a-branch");
+    repo1.save();
+
+    repo2.create_branch("z-branch");
 
     auto sorting = make_sorting_service();
 
+    // Verify one SortingService instance serves multiple independent repositories.
     std::string r1_branches;
     sorting->for_each_branch_sorted(repo1, [&](const BranchInfo& b) {
         if (!r1_branches.empty()) r1_branches += ",";
         r1_branches += b.name;
     });
-    expect(r1_branches == "b-one,main", "repo1 sorted branches should match");
+    expect(r1_branches == "a-branch,main", "repo1 sorted branches should match");
 
     std::string r2_branches;
     sorting->for_each_branch_sorted(repo2, [&](const BranchInfo& b) {
         if (!r2_branches.empty()) r2_branches += ",";
         r2_branches += b.name;
     });
-    expect(r2_branches == "a-two,main", "single SortingService should serve multiple repositories");
+    expect(r2_branches == "main,z-branch", "single SortingService should serve multiple repositories");
 
-    // Visitor exception must propagate cleanly.
-    bool propagated = false;
+    // Verify visitor exceptions propagate across ALL three views and leave repo unchanged.
+    bool threw_branch = false;
     try {
         sorting->for_each_branch_sorted(repo1, [](const BranchInfo&) {
-            throw std::runtime_error("stop traversal");
+            throw std::runtime_error("stop branch");
         });
     } catch (const std::runtime_error&) {
-        propagated = true;
+        threw_branch = true;
     }
-    expect(propagated, "visitor exceptions must propagate out of SortingService");
+    expect(threw_branch, "branch visitor exception must propagate");
 
-    // Verify concrete service binds cleanly into CommandServices for CLI integration.
-    StagingArea staging(dir1.path());
+    bool threw_commit = false;
+    try {
+        sorting->for_each_commit_date_ordered(repo1, [](const CommitInfo&) {
+            throw std::runtime_error("stop commit");
+        });
+    } catch (const std::runtime_error&) {
+        threw_commit = true;
+    }
+    expect(threw_commit, "commit visitor exception must propagate");
+
+    bool threw_file = false;
+    try {
+        sorting->for_each_file_size_sorted(repo1, [](const FileRecord&) {
+            throw std::runtime_error("stop file");
+        });
+    } catch (const std::runtime_error&) {
+        threw_file = true;
+    }
+    expect(threw_file, "file visitor exception must propagate");
+
+    expect(repo1.current_branch() == "main" && repo1.current_tip() == r1_c1,
+           "repository state must remain unchanged after visitor exceptions");
+
+    // End-to-end CommandDispatcher execution with our concrete SortingService.
     StashManager stash;
-    CommandServices services{repo1, staging, stash, *sorting};
-    (void)services;
+    CommandDispatcher dispatcher({repo1, staging1, stash, *sorting});
+
+    {
+        const char* argv[] = {"minigit", "branch"};
+        std::ostringstream out, err;
+        expect(dispatcher.run(2, argv, out, err) == 0, "minigit branch should succeed");
+        expect(err.str().empty(), "minigit branch should not write to stderr");
+        expect(out.str() == "  a-branch\n* main\n",
+               "minigit branch output should be sorted alphabetically");
+    }
+    {
+        const char* argv[] = {"minigit", "log", "--date-order"};
+        std::ostringstream out, err;
+        expect(dispatcher.run(3, argv, out, err) == 0, "minigit log --date-order should succeed");
+        expect(err.str().empty(), "minigit log --date-order should not write to stderr");
+        expect(out.str() == r1_c1 + " commit one\n",
+               "minigit log --date-order should print sorted commits");
+    }
+    {
+        const char* argv[] = {"minigit", "ls-files", "--sort=size"};
+        std::ostringstream out, err;
+        expect(dispatcher.run(3, argv, out, err) == 0, "minigit ls-files --sort=size should succeed");
+        expect(err.str().empty(), "minigit ls-files --sort=size should not write to stderr");
+        expect(out.str() == "2 small.txt\n6 big.txt\n",
+               "minigit ls-files --sort=size should print files ordered by ascending size");
+    }
 }
 
 } // namespace
@@ -286,10 +483,10 @@ void test_multi_repo_reuse_exception_propagation_and_dispatcher_wiring() {
 int main() {
     try {
         test_empty_and_single_element_repository();
-        test_branch_alphabetical_sorting();
-        test_commit_date_ordering_and_tie_breaking();
-        test_file_size_radix_sorting_and_path_tie_breaking();
-        test_multi_repo_reuse_exception_propagation_and_dispatcher_wiring();
+        test_branch_sorting_growth_and_full_fields();
+        test_commit_date_ordering_controlled_timestamps_and_tie_break();
+        test_file_size_radix_sorting_growth_ties_and_full_fields();
+        test_multi_repo_exceptions_and_command_dispatcher_execution();
         std::cout << "All SortingService tests passed." << std::endl;
         return 0;
     } catch (const std::exception& ex) {

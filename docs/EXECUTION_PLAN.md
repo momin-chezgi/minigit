@@ -71,10 +71,10 @@ Deliver the mandatory MiniGit requirements in `docs/SPEC.md` by the deadline. Pr
 
 ### Member B — Yasin 
 
-- [ ] Implement concrete SortingService.
-- [ ] Implement stash and stash pop.
+- [x] Implement concrete SortingService.
+- [x] Implement stash and stash pop.
 - [ ] Implement agreed undo behavior.
-- [ ] Complete sorting-service tests.
+- [x] Complete sorting-service tests.
 - [ ] Verify required algorithm choices.
 
 ### Joint exit criteria

@@ -251,12 +251,12 @@ This file is the detailed task register. Update task status in this file or in t
 - **Dependencies:** Repository visitor API, X2
 - **Deliverable:** Concrete service using the existing custom sorting algorithms.
 - **Acceptance criteria:**
-  - [ ] Branch listing uses an allowed comparison sort.
-  - [ ] Commit date ordering uses Merge Sort or Quick Sort.
-  - [ ] File size ordering uses Counting, Radix or Bucket Sort.
-  - [ ] Empty and single-element cases work.
-  - [ ] Service tests verify the order, not only the underlying algorithms.
-  - [ ] Dispatcher can construct or receive the concrete service.
+  - [x] Branch listing uses an allowed comparison sort.
+  - [x] Commit date ordering uses Merge Sort or Quick Sort.
+  - [x] File size ordering uses Counting, Radix or Bucket Sort.
+  - [x] Empty and single-element cases work.
+  - [x] Service tests verify the order, not only the underlying algorithms.
+  - [x] Dispatcher can construct or receive the concrete service.
 
 ## Shared integration and delivery
 

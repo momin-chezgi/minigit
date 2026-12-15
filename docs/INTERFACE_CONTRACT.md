@@ -151,9 +151,9 @@ The caller must ensure staging is clean before checkout. Conflicts leave the wor
 
 The existing interface provides:
 
-- `for_each_branch_sorted(visitor)`
-- `for_each_commit_date_ordered(visitor)`
-- `for_each_file_size_sorted(visitor)`
+- `for_each_branch_sorted(repository, visitor)`
+- `for_each_commit_date_ordered(repository, visitor)`
+- `for_each_file_size_sorted(repository, visitor)`
 
 Required algorithm mapping:
 
@@ -165,26 +165,26 @@ Required algorithm mapping:
 
 The current interface specifies ascending order for all three views. Preserve this unless the members explicitly agree to change it.
 
-The current SortingService is abstract. Member B must provide a concrete implementation and an agreed construction mechanism so the application can supply a SortingService reference to CommandServices. A proposed factory is:
+`SortingService` is an abstract interface with a provided concrete implementation. The application obtains it using the declared no-argument factory:
 
 ```cpp
-std::unique_ptr<SortingService>
-make_sorting_service(const Repository& repository);
+std::unique_ptr<SortingService> make_sorting_service();
 ```
 
-This is a proposed addition, not an existing declaration. Agree and add it to the public header before CLI integration.
+The caller owns the returned service and keeps it alive while `CommandDispatcher` uses its reference. The concrete implementation uses Insertion Sort for branches, Merge Sort for commits and Radix Sort for file sizes.
 
 ## 9. Stash and undo contract
 
 The current `WorkingSnapshot` API captures and restores working files and staging state. It must exclude `.minigit`.
 
-The current `UndoRecord` contains only:
+The current `UndoRecord` contains:
 
-- `command_name`
-- `target`
-- `previous_value`
+- `previous_state`: a `WorkingSnapshot`.
+- `branch_name`: the branch to restore when the record scope includes branch state.
+- `previous_tip`: the previous branch tip ID.
+- `scope`: either `working_state` or `branch_and_working_state`.
 
-That may be insufficient for every command in the specification. Before implementing undo, define the supported reversible operations and extend the record or snapshot representation if necessary. Never claim full undo support when only a subset is reversible.
+The stash manager serializes and restores these records. This data shape does not define the commands that may be undone or their inverse semantics. The joint decision on the reversible command set remains open; the CLI deliberately reports Undo as unsupported until that decision and its tested inverses are complete. Never claim full undo support when only a subset is reversible.
 
 For `stash pop`, remove the stack entry only after restoration succeeds, matching the existing header contract.
 
@@ -210,17 +210,17 @@ The repository has the following integration roles:
 - `momin`: Track A branch owned by Amin. It implements CommitHistory, Repository, persistence, snapshots, checkout, application composition and CommandDispatcher integration.
 - `yasin`: Track B branch owned by Yasin Saeedi. It owns StagingArea, stash/WorkingSnapshot, undo records/inverses and the concrete SortingService.
 
-Track A may be integrated before Track B, but sorted and undo CLI behavior is not considered implemented until a concrete Track B implementation is linked into the executable and passes command-level tests.
+Track A may be integrated before Track B. Sorted CLI behavior is implemented only when a concrete Track B implementation is linked into the executable and passes command-level tests. Undo remains separate until the reversible command set and inverses are agreed.
 
-The current `momin` executable uses a temporary unimplemented SortingService. This is a deliberate blocker, not a successful implementation of `branch`, `log --date-order` or `ls-files --sort=size`. The dispatcher also returns a nonzero result for `undo` until supported inverses are defined and wired.
+The application constructs the concrete SortingService through `make_sorting_service()` and passes it to the dispatcher. The sorted commands are integrated and covered by service, dispatcher and fresh-process CLI tests. The dispatcher returns a nonzero result for `undo` until the supported inverses are jointly defined and wired.
 
 Before merging a Track A or Track B implementation into `main`, both members must:
 
 1. Confirm that public headers and behavior match this contract.
 2. Run the relevant unit and CLI suites.
-3. Replace temporary stubs.
-4. Add the Track B suites to the appropriate aggregate Makefile targets.
-5. Record the integration result in the task board.
+3. Keep the concrete service wired in `main`; do not replace it with a blocker stub.
+4. Keep repository persistence, sorting, staging, stash and real-process CLI tests in the aggregate Makefile targets.
+5. Record verified integration results in the task board. Leave Undo open until its joint decision and implementation are complete.
 
 ## 12. Change request template
 

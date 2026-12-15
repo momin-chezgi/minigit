@@ -57,7 +57,7 @@ Do not merge a PR with an unexplained interface change or a failing relevant tes
 
 1. Integrate concrete SortingService.
 2. Integrate stash and stash pop.
-3. Integrate agreed undo behavior.
+3. Defer Undo integration until the joint reversible-command decision is accepted.
 4. Integrate checkout and CLI dispatch.
 5. Link every required implementation file into the executable.
 
@@ -105,8 +105,9 @@ Before delivery:
 10. Verify restored bytes match the committed snapshot.
 11. Verify branch listing, date-sorted log and size-sorted file listing.
 12. Stash working and staging state, change files, then pop and verify restoration.
-13. Exercise every supported undo operation and verify its inverse.
-14. Verify errors for uninitialized repositories, missing files, invalid paths and unknown commit IDs.
+13. Verify errors for uninitialized repositories, missing files, invalid paths and unknown commit IDs.
+
+Undo scenarios remain open until the team agrees the supported inverse operations.
 
 ## 8. Final delivery checklist
 
@@ -119,3 +120,38 @@ Before delivery:
 - [ ] Technical documentation matches the code.
 - [ ] Submission ZIP includes source, tests and required documentation.
 - [ ] Both members can explain their modules and the shared interfaces.
+
+## 9. Approved integration scope — 15 December 2026
+
+Complete the executable and persistence integration for Days 1–3 and the
+code-verifiable Day 4 checks. Undo remains explicitly out of scope until the
+team agrees its reversible-command set and inverse behavior. Submission ZIP
+creation and oral rehearsal remain team responsibilities.
+
+### Runtime and persistence wiring
+
+- Construct the concrete sorting service with `make_sorting_service()` in
+  `main.cpp` and keep it alive for the lifetime of `CommandDispatcher`.
+- Preserve the existing repository, staging and stash ownership boundaries.
+- Do not change Undo behavior or its public semantics.
+
+### Verification
+
+- Run repository-storage and repository-restart tests from the aggregate
+  Makefile targets.
+- Exercise the built `minigit` executable in fresh processes using a temporary
+  repository. Cover init, staged-state persistence, status, commit, restart,
+  checkout, sorted commands, and stash/pop restoration.
+- Verify sorted CLI output through the concrete service; do not treat a stub
+  that reports a dependency blocker as successful integration.
+- Make the clean target remove generated binaries with the supported GNU Make
+  environment.
+
+### Contract and status updates
+
+- Keep the documented SortingService factory and UndoRecord data shape aligned
+  with their public headers. Record Undo semantics as unresolved.
+- Update README and architecture build/runtime descriptions to match the
+  executable and aggregate test targets.
+- Mark execution and task-board criteria complete only after their corresponding
+  tests pass. Leave Undo, ZIP creation and oral rehearsal pending.

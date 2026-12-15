@@ -47,19 +47,6 @@ private:
     std::filesystem::path path_;
 };
 
-class StubSortingService final : public SortingService {
-public:
-    void for_each_branch_sorted(const Repository&, const BranchVisitor&) const override {
-        throw std::runtime_error("branch sorting is not implemented (Track B dependency: SortingService)");
-    }
-    void for_each_commit_date_ordered(const Repository&, const CommitVisitor&) const override {
-        throw std::runtime_error("date-ordered log is not implemented (Track B dependency: SortingService)");
-    }
-    void for_each_file_size_sorted(const Repository&, const FileVisitor&) const override {
-        throw std::runtime_error("file size sorting is not implemented (Track B dependency: SortingService)");
-    }
-};
-
 int run_cmd(CommandDispatcher& dispatcher, const std::vector<std::string>& args,
             std::string& out, std::string& err) {
     std::vector<const char*> argv;
@@ -86,8 +73,8 @@ void test_add_status_commit_checkout_flow() {
     Repository repo(dir.path());
     StagingArea staging(dir.path());
     StashManager stash;
-    StubSortingService sorting;
-    CommandDispatcher dispatcher({repo, staging, stash, sorting});
+    auto sorting = make_sorting_service();
+    CommandDispatcher dispatcher({repo, staging, stash, *sorting});
 
     std::string out, err;
     int code = run_cmd(dispatcher, {"add", "a.txt"}, out, err);
@@ -124,8 +111,8 @@ void test_stash_pop_and_undo_blocker() {
     Repository repo(dir.path());
     StagingArea staging(dir.path());
     StashManager stash;
-    StubSortingService sorting;
-    CommandDispatcher dispatcher({repo, staging, stash, sorting});
+    auto sorting = make_sorting_service();
+    CommandDispatcher dispatcher({repo, staging, stash, *sorting});
     std::string out, err;
 
     expect(run_cmd(dispatcher, {"stash"}, out, err) == 0, "stash should succeed: " + err);
@@ -138,27 +125,27 @@ void test_stash_pop_and_undo_blocker() {
     expect(err.find("Track B") != std::string::npos, "undo error should mention Track B dependency");
 }
 
-void test_sorting_commands_report_blocker() {
+void test_sorting_commands_on_empty_repository() {
     TempDir dir("sort");
     expect(Repository::init(dir.path()), "init");
     Repository repo(dir.path());
     StagingArea staging(dir.path());
     StashManager stash;
-    StubSortingService sorting;
-    CommandDispatcher dispatcher({repo, staging, stash, sorting});
+    auto sorting = make_sorting_service();
+    CommandDispatcher dispatcher({repo, staging, stash, *sorting});
     std::string out, err;
 
     int code = run_cmd(dispatcher, {"branch"}, out, err);
-    expect(code != 0 && err.find("Track B dependency") != std::string::npos,
-           "branch should report sorting blocker: " + err);
+    expect(code == 0 && err.empty(), "branch should succeed: " + err);
+    expect(out == "* main\n", "branch should list the active main branch");
 
     code = run_cmd(dispatcher, {"log", "--date-order"}, out, err);
-    expect(code != 0 && err.find("Track B dependency") != std::string::npos,
-           "log --date-order should report sorting blocker: " + err);
+    expect(code == 0 && err.empty(), "empty log should succeed: " + err);
+    expect(out.empty(), "empty repository should have an empty log");
 
     code = run_cmd(dispatcher, {"ls-files", "--sort=size"}, out, err);
-    expect(code != 0 && err.find("Track B dependency") != std::string::npos,
-           "ls-files --sort=size should report sorting blocker: " + err);
+    expect(code == 0 && err.empty(), "empty file listing should succeed: " + err);
+    expect(out.empty(), "empty repository should have no tracked files");
 }
 
 } // namespace
@@ -168,7 +155,7 @@ int main() {
         test_uninitialized_rejected();
         test_add_status_commit_checkout_flow();
         test_stash_pop_and_undo_blocker();
-        test_sorting_commands_report_blocker();
+        test_sorting_commands_on_empty_repository();
         std::cout << "All CLI tests passed.\n";
         return 0;
     } catch (const std::exception& ex) {

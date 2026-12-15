@@ -69,7 +69,10 @@ test/
 ├── test_repository_persistence.cpp
 ├── test_queue.cpp
 ├── test_stack.cpp
-└── test_sort.cpp
+├── test_sort.cpp
+├── test_sorting_service.cpp
+├── test_cli.cpp
+└── test_cli_e2e.cpp
 ```
 
 ## 5. Runtime command flow
@@ -111,7 +114,7 @@ The repository root contains `.minigit/`. Member A implements this versioned, fi
 
 The repository uses counter-style commit IDs such as `c1` and `c2`; these are distinct from file-content digests. Its config declares `payload-digest fnv1a-64`. Each commit's versioned metadata maps repository-relative paths to files named by the 16-character lowercase FNV-1a 64 digest of their raw bytes. The payload bytes are stored unchanged. With per-commit `files/` directories, this does not deduplicate identical content across commits.
 
-Stable IDs, not memory addresses, are persisted for commits and branch references. Full file snapshots are proposed for the MVP. Delta storage, merge DAGs and garbage collection are outside the MVP.
+Stable IDs, not memory addresses, are persisted for commits and branch references. Full file snapshots are used for the MVP. Delta storage, merge DAGs and garbage collection are outside the MVP.
 
 A `FileRecord` contains a repository-relative path, size and checksum; it does not contain file bytes. Staging records a 16-character lowercase FNV-1a 64 checksum of raw file bytes, and commit creation verifies the current file matches that checksum before storing its bytes. If a staged file has changed since `add`, commit fails and asks the user to stage it again.
 
@@ -121,7 +124,9 @@ The `.minigit` directory must never be included in working-tree or stash snapsho
 
 The Makefile uses `-std=c++23`. The `header-check` target checks public-header syntax, and `module-check` checks module translation units for syntax. These checks do not prove that the complete application links or that CLI behavior works.
 
-At the current checkpoint, the `momin` executable links the Track A repository and CLI modules, but its sorting service is still a temporary blocker and `undo` inverses are not wired. The `run` target currently executes the core unit suites and does not launch the MiniGit CLI or run `test_cli`. `make test_cli && ./test_cli` is the available command-level verification target until Track B integration and aggregate Makefile wiring are complete.
+`main` constructs the concrete sorting service with `make_sorting_service()` and passes it to the dispatcher. Branch listing uses Insertion Sort, date-ordered log uses Merge Sort, and file-size listing uses Radix Sort. Undo remains explicitly unsupported while its reversible command set and inverse behavior are undecided.
+
+`make all` builds the application and test executables and runs header/module syntax checks. `make run` executes the data-structure, sorting, FNV-1a, repository storage and restart, staging, stash, sorting-service, dispatcher CLI and `test_cli_e2e` suites; the latter invokes the actual `minigit` executable in a temporary repository across separate processes. `make clean` removes generated executables with GNU Make's `$(RM)`.
 
 ## 8. Design constraints
 

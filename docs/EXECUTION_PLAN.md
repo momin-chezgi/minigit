@@ -1,9 +1,9 @@
 # MiniGit — Four-Day Execution Plan
 
-**Deadline:** 12 December 2026  
+**Planned deadline:** 12 December 2026 (passed)
 **Team:** Amin (Member A) and Yasin (Member B)  
-**Current implementation phase:** Phase 3 (Track A CLI and core Track B staging/stash implemented; sorting and undo integration pending)  
-**Status baseline:** Repository reviewed on 11 December 2026
+**Current implementation phase:** Integration verified for Days 1–3 and code-verifiable Day 4 criteria; Undo is deferred by joint scope
+**Status baseline:** Repository reviewed on 15 December 2026
 
 ## Objective
 
@@ -29,9 +29,9 @@ Deliver the mandatory MiniGit requirements in `docs/SPEC.md` by the deadline. Pr
 
 ### Joint exit criteria
 
-- [ ] Public interface decisions needed by both tracks are recorded.
-- [ ] StagingArea and Repository can be tested independently.
-- [ ] Basic in-memory add/status/commit path is demonstrable or its remaining blocker is recorded.
+- [x] Public interface decisions needed by both tracks are recorded; Undo semantics remain explicitly deferred.
+- [x] StagingArea and Repository can be tested independently.
+- [x] Basic add/status/commit path is demonstrated through the real CLI.
 
 ## Day 2 — Persistence
 
@@ -49,15 +49,16 @@ Deliver the mandatory MiniGit requirements in `docs/SPEC.md` by the deadline. Pr
 - [x] Implement StagingArea write_to/read_from.
 - [x] Implement WorkingSnapshot capture/restore.
 - [x] Implement stash stack persistence.
-- [ ] Agree and implement undo record serialization.
+- [x] Implement and test undo-record serialization; command semantics remain deferred.
 - [x] Add round-trip tests.
+- [ ] Agree on the supported Undo operations and their inverse behavior (deferred).
 
 ### Joint exit criteria
 
-- [ ] Repository state survives process restart.
-- [ ] Staging state survives process restart.
-- [ ] Stash state can be restored in LIFO order.
-- [ ] Snapshot operations exclude .minigit.
+- [x] Repository state survives process restart.
+- [x] Staging state survives process restart.
+- [x] Stash state can be restored in LIFO order.
+- [x] Snapshot operations exclude .minigit.
 
 ## Day 3 — Commands and integration
 
@@ -71,32 +72,37 @@ Deliver the mandatory MiniGit requirements in `docs/SPEC.md` by the deadline. Pr
 
 ### Member B — Yasin 
 
-- [ ] Implement concrete SortingService.
-- [ ] Implement stash and stash pop.
+- [x] Implement concrete SortingService.
+- [x] Implement stash and stash pop.
 - [ ] Implement agreed undo behavior.
-- [ ] Complete sorting-service tests.
-- [ ] Verify required algorithm choices.
+- [x] Complete sorting-service tests.
+- [x] Verify required algorithm choices.
 
 ### Joint exit criteria
 
-- [ ] All mandatory commands are integrated or a blocker and fallback are documented.
-- [ ] Integration branch builds.
-- [ ] Feature freeze begins at the end of the day.
+- [x] All required commands except deferred Undo are integrated; the Undo blocker is documented.
+- [x] The integration build succeeds.
+- [ ] The team declares feature freeze.
 
 ## Day 4 — Stabilisation and delivery
 
 ### Both members
 
-- [ ] Build from a clean checkout.
-- [ ] Run all unit tests.
-- [ ] Run end-to-end tests in a temporary repository.
-- [ ] Test init, add, status, commit, restart and checkout.
-- [ ] Test branch listing, sorted log and sorted file listing.
-- [ ] Test stash, stash pop and undo.
-- [ ] Fix critical defects only.
-- [ ] Update README and technical documentation.
+- [x] Build from a clean worktree with `make clean && make run`.
+- [x] Run all configured unit and integration tests.
+- [x] Run end-to-end tests in a temporary repository using fresh CLI processes.
+- [x] Test init, add, status, commit, restart and checkout.
+- [x] Test branch listing, sorted log and sorted file listing.
+- [x] Test stash and stash pop.
+- [ ] Test Undo (explicitly deferred).
+- [x] No critical defects surfaced by the configured test suites.
+- [x] Update README and technical documentation.
 - [ ] Create and inspect the submission ZIP.
 - [ ] Rehearse the oral demonstration.
+
+Undo remains a mandatory assignment requirement but is intentionally outside this
+integration task. The project is not fully submission-complete until the team
+agrees its scope and implements and tests its inverses.
 
 ## Daily asynchronous update
 

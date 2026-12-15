@@ -69,7 +69,7 @@ Complete the in-memory commit/branch model and staging service, then connect the
 
 ## Phase 2 — Persistence and reload
 
-**Status: Completed for Repository and staging/stash state. Undo persistence remains pending.**
+**Status: Repository, staging and stash persistence are verified. Undo record serialization exists; Undo command semantics remain pending.**
 
 ### Objective
 
@@ -89,7 +89,7 @@ Persist repository state and supporting data structures so a new process can rec
 - Implement StagingArea stream serialization and restoration.
 - Implement WorkingSnapshot capture and restore.
 - Persist stash entries and preserve LIFO order.
-- Agree and implement the supported undo-record persistence format.
+- Record serialization is implemented and tested; defer agreement on Undo commands and inverse behavior.
 - Add round-trip tests for staging and stash state.
 
 ### Shared
@@ -108,7 +108,7 @@ Persist repository state and supporting data structures so a new process can rec
 
 ## Phase 3 — Mandatory command implementation
 
-**Status: In progress. Track A CLI composition is implemented; sorting and undo remain pending.**
+**Status: Sorting and stash commands are integrated and tested. Undo remains deferred pending a joint behavior decision.**
 
 ### Objective
 
@@ -126,7 +126,7 @@ Expose the required functionality through the command-line application.
 
 - Implement a concrete SortingService using existing project sorting algorithms.
 - Implement and test stash and stash pop.
-- Implement the agreed supported undo operations.
+- Defer Undo command integration until the reversible-command set and inverses are agreed.
 - Verify sorted branch, commit and file views.
 - Support command-level tests for owned services.
 
@@ -148,14 +148,16 @@ Branch creation and switching may be included if the existing Repository API and
 
 ### Exit criteria
 
-- Every mandatory command is reachable through the CLI.
+- Every mandatory command except the explicitly deferred Undo command is reachable through the CLI.
 - Command behavior is tested against a temporary repository.
 - Sorting commands use the required custom algorithms.
 - Errors are reported without corrupting repository or staging state.
 
+The assignment-wide Phase 3 exit criterion remains open until Undo is implemented.
+
 ## Phase 4 — Integration, documentation and delivery
 
-**Status: Pending.**
+**Status: Code-verifiable build, tests and documentation are complete; submission and oral-defense tasks remain pending.**
 
 ### Objective
 
@@ -167,7 +169,7 @@ Produce a reproducible, tested project and prepare both members for the oral def
 - Run a clean build that links the full application.
 - Run all unit and end-to-end tests.
 - Test a fresh repository from initialization through commit, restart and checkout.
-- Verify stash, stash pop, undo and sorted listings.
+- Verify stash, stash pop and sorted listings. Undo remains deferred.
 - Update README, architecture and command documentation.
 - Prepare the required ZIP archive.
 - Rehearse the demonstration and ensure both members can explain the interfaces and data-structure choices.

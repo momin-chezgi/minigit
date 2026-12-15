@@ -2,7 +2,7 @@
 
 **Deadline:** 12 December 2026  
 **Team:** Amin (Member A) and Yasin (Member B)  
-**Current implementation phase:** Phase 2 (repository persistence implemented; Track B services and CLI integration pending)  
+**Current implementation phase:** Phase 3 (Track A CLI and core Track B staging/stash implemented; sorting and undo integration pending)  
 **Status baseline:** Repository reviewed on 11 December 2026
 
 ## Objective
@@ -13,19 +13,19 @@ Deliver the mandatory MiniGit requirements in `docs/SPEC.md` by the deadline. Pr
 
 ### Member A — Amin
 
-- [ ] Review CommitHistory edge cases and tests.
-- [ ] Complete in-memory Repository behavior.
-- [ ] Verify branch tip semantics.
-- [ ] Agree on commit snapshot and staged-file consistency contracts.
-- [ ] Start the in-memory dispatcher path.
+- [x] Review CommitHistory edge cases and tests.
+- [x] Complete in-memory Repository behavior.
+- [x] Verify branch tip semantics.
+- [x] Agree on commit snapshot and staged-file consistency contracts.
+- [x] Start the in-memory dispatcher path.
 
 ### Member B — Yasin 
 
-- [ ] Implement StagingArea using the existing Queue.
-- [ ] Implement path validation and duplicate-path behavior.
-- [ ] Implement non-destructive traversal.
-- [ ] Add StagingArea tests.
-- [ ] Confirm the staging serialization contract.
+- [x] Implement StagingArea using the existing Queue.
+- [x] Implement path validation and duplicate-path behavior.
+- [x] Implement non-destructive traversal.
+- [x] Add StagingArea tests.
+- [x] Confirm the staging serialization contract.
 
 ### Joint exit criteria
 
@@ -37,20 +37,20 @@ Deliver the mandatory MiniGit requirements in `docs/SPEC.md` by the deadline. Pr
 
 ### Member A — Amin
 
-- [ ] Implement Repository::init and is_initialized.
-- [ ] Implement repository load/save.
-- [ ] Persist commit metadata and parent IDs.
-- [ ] Persist branch references and HEAD.
-- [ ] Persist actual file contents for commit snapshots.
-- [ ] Add process-restart tests.
+- [x] Implement Repository::init and is_initialized.
+- [x] Implement repository load/save.
+- [x] Persist commit metadata and parent IDs.
+- [x] Persist branch references and HEAD.
+- [x] Persist actual file contents for commit snapshots.
+- [x] Add process-restart tests.
 
 ### Member B — Yasin
 
-- [ ] Implement StagingArea write_to/read_from.
-- [ ] Implement WorkingSnapshot capture/restore.
-- [ ] Implement stash stack persistence.
+- [x] Implement StagingArea write_to/read_from.
+- [x] Implement WorkingSnapshot capture/restore.
+- [x] Implement stash stack persistence.
 - [ ] Agree and implement undo record serialization.
-- [ ] Add round-trip tests.
+- [x] Add round-trip tests.
 
 ### Joint exit criteria
 
@@ -63,11 +63,11 @@ Deliver the mandatory MiniGit requirements in `docs/SPEC.md` by the deadline. Pr
 
 ### Member A — Amin
 
-- [ ] Implement checkout.
-- [ ] Implement main.cpp application composition.
-- [ ] Implement CommandDispatcher.
-- [ ] Link every required module into the application.
-- [ ] Add command-level tests.
+- [x] Implement checkout.
+- [x] Implement main.cpp application composition.
+- [x] Implement CommandDispatcher.
+- [x] Link every required module into the application.
+- [x] Add command-level tests.
 
 ### Member B — Yasin 
 

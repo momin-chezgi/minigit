@@ -1,6 +1,6 @@
 #include "minigit/stash/stash_manager.hpp"
 
-#include "common.h"
+#include "common.hpp"
 
 #include <chrono>
 #include <filesystem>

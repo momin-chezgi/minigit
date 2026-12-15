@@ -2,6 +2,7 @@
 
 #include "minigit/model/branch.hpp"
 #include "minigit/model/commit.hpp"
+#include "minigit/model/branch.hpp"
 
 #include <functional>
 #include <memory>

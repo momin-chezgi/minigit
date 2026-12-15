@@ -57,7 +57,7 @@ Do not merge a PR with an unexplained interface change or a failing relevant tes
 
 1. Integrate concrete SortingService.
 2. Integrate stash and stash pop.
-3. Integrate agreed undo behavior.
+3. Defer Undo integration until the joint reversible-command decision is accepted.
 4. Integrate checkout and CLI dispatch.
 5. Link every required implementation file into the executable.
 
@@ -105,8 +105,9 @@ Before delivery:
 10. Verify restored bytes match the committed snapshot.
 11. Verify branch listing, date-sorted log and size-sorted file listing.
 12. Stash working and staging state, change files, then pop and verify restoration.
-13. Exercise every supported undo operation and verify its inverse.
-14. Verify errors for uninitialized repositories, missing files, invalid paths and unknown commit IDs.
+13. Verify errors for uninitialized repositories, missing files, invalid paths and unknown commit IDs.
+
+Undo scenarios remain open until the team agrees the supported inverse operations.
 
 ## 8. Final delivery checklist
 

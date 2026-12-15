@@ -123,7 +123,10 @@ Tests and command output must use the same order.
 
 ### Context
 
-The current UndoRecord contains command_name, target and previous_value. That may not be sufficient to reverse all commands.
+The public `UndoRecord` currently stores `previous_state`, `branch_name`,
+`previous_tip` and a scope. The stash manager can serialize these records, but
+the data shape does not establish which commands are reversible or how each
+inverse is applied.
 
 ### Required decision
 
@@ -132,6 +135,9 @@ List the exact commands that undo will support in the MVP and define the prior s
 ### Rule
 
 Do not record a command as undoable until its inverse has been implemented and tested. Do not advertise complete undo support if only a subset is implemented.
+
+The CLI remains unsupported for Undo until this joint decision is accepted and
+the corresponding inverses are implemented and tested.
 
 ---
 

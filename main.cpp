@@ -8,30 +8,6 @@
 
 namespace {
 
-class UnimplementedSortingService final : public minigit::SortingService {
-public:
-    void for_each_branch_sorted(
-        const minigit::Repository&,
-        const BranchVisitor&) const override {
-        throw std::runtime_error(
-            "branch sorting is not implemented (Track B dependency: SortingService)");
-    }
-
-    void for_each_commit_date_ordered(
-        const minigit::Repository&,
-        const CommitVisitor&) const override {
-        throw std::runtime_error(
-            "date-ordered log is not implemented (Track B dependency: SortingService)");
-    }
-
-    void for_each_file_size_sorted(
-        const minigit::Repository&,
-        const FileVisitor&) const override {
-        throw std::runtime_error(
-            "file size sorting is not implemented (Track B dependency: SortingService)");
-    }
-};
-
 void load_staging_if_present(const std::filesystem::path& staging_path,
                              minigit::StagingArea& staging) {
     std::error_code ec;
@@ -103,14 +79,15 @@ int main(int argc, const char* const argv[]) {
         minigit::Repository repository(root);
         minigit::StagingArea staging(root);
         minigit::StashManager stash;
-        UnimplementedSortingService sorting;
+        auto sorting = minigit::make_sorting_service();
 
         const std::filesystem::path minigit_dir = root / ".minigit";
         const std::filesystem::path staging_path = minigit_dir / "staging";
         load_staging_if_present(staging_path, staging);
         stash.load_from(minigit_dir);
 
-        minigit::CommandDispatcher dispatcher({repository, staging, stash, sorting});
+        minigit::CommandDispatcher dispatcher(
+            {repository, staging, stash, *sorting});
         const int code = dispatcher.run(argc, argv, std::cout, std::cerr);
 
         if (code == 0 && argc >= 2) {

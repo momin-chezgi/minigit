@@ -17,13 +17,16 @@ Requirements:
 ```sh
 make all   # build test executables, run header/module checks, build ./minigit
 make run   # build everything and run the test suites configured in the Makefile
+make clean # remove generated executables
 ```
 
-`make run` executes the stack, queue, sorting-algorithm, commit/branch
-repository, staging-area and stash-manager suites. It does not launch the
-`minigit` executable.
+`make run` executes the stack, queue, sorting-algorithm, FNV-1a, commit/branch,
+repository-storage, repository-persistence, staging-area, stash-manager,
+sorting-service, dispatcher CLI and fresh-process CLI end-to-end suites. The
+end-to-end suite launches the built `minigit` executable in a temporary
+repository and verifies state across process restarts.
 
-The CLI integration suite is available on `momin`:
+The dispatcher CLI suite can also be run separately:
 
 ```sh
 make test_cli
@@ -47,9 +50,9 @@ default branch is `main`.
 | `minigit status` | Show staged changes without removing them. | Implemented |
 | `minigit commit -m "<message>"` | Create a commit from the staged changes. | Implemented |
 | `minigit checkout <commit-id>` | Restore a commit snapshot and move the active branch tip. | Implemented |
-| `minigit branch` | List branches in ascending alphabetical order. | Not integrated: concrete SortingService is pending |
-| `minigit log --date-order` | List reachable commits by ascending timestamp. | Not integrated: concrete SortingService is pending |
-| `minigit ls-files --sort=size` | List tracked files by ascending size. | Not integrated: concrete SortingService is pending |
+| `minigit branch` | List branches in ascending alphabetical order. | Implemented |
+| `minigit log --date-order` | List reachable commits by ascending timestamp. | Implemented |
+| `minigit ls-files --sort=size` | List tracked files by ascending size. | Implemented |
 | `minigit stash` | Push the working tree and staging state onto the stash stack. | Implemented |
 | `minigit stash pop` | Restore and remove the newest stash entry. | Implemented |
 | `minigit undo` | Reverse the most recent supported command. | Not integrated: undo scope and inverses are pending |
@@ -72,12 +75,11 @@ default branch is `main`.
   moves the active branch tip to that commit; detached HEAD is not supported.
   Existing tracked modifications and untracked target collisions are rejected
   before the working tree is changed.
-- `branch` marks the active branch with `*`. Branch names will be sorted with an
-  allowed comparison sort when the concrete SortingService is integrated.
+- `branch` marks the active branch with `*` and sorts names with Insertion Sort.
 - `log --date-order` prints commits oldest to newest by timestamp, with commit ID as
-  the deterministic tie-breaker.
+  the deterministic tie-breaker, using Merge Sort.
 - `ls-files --sort=size` prints the active tip's tracked files by ascending size,
-  with path as the deterministic tie-breaker.
+  with path as the deterministic tie-breaker, using Radix Sort for file sizes.
 - `stash` captures working files and the staging queue, excluding `.minigit`.
   `stash pop` restores the newest entry and removes it only after restoration
   succeeds.
@@ -98,7 +100,6 @@ minigit add hello.txt
 minigit status
 minigit commit -m "Initial commit"
 
-# Sorting commands are defined in the CLI but remain Track B integration blockers.
 minigit log --date-order
 minigit ls-files --sort=size
 minigit branch
@@ -117,13 +118,13 @@ The repository uses three integration roles:
 - `yasin` is the Track B implementation branch for StagingArea, stash/undo and
   the concrete SortingService.
 
-Track A is implemented on `momin`, including repository persistence, checkout,
-the dispatcher and CLI tests. Track B staging and stash implementation is present
-and tested, but the concrete SortingService and undo inverses are not integrated.
-The executable may therefore build and run repository/staging/stash workflows while
-reporting a nonzero error for sorting and undo commands that remain unimplemented.
+The executable composes Repository, StagingArea, StashManager and the concrete
+SortingService. Repository, staging, stash and sorted-command behavior is covered
+by unit tests and fresh-process CLI tests. Undo remains intentionally unsupported
+until the team agrees which commands are reversible and specifies their inverse
+behavior; `minigit undo` returns a nonzero error while that decision is pending.
 
 Before changes are merged into `main`, public interface changes must be reflected
-in `docs/INTERFACE_CONTRACT.md` and accepted by both members. `main` must contain
-the concrete SortingService and all required command implementations before the
-sorted commands or undo are described as supported.
+in `docs/INTERFACE_CONTRACT.md` and accepted by both members. Do not describe Undo
+as supported until its scope, inverses and CLI integration are implemented and
+tested.

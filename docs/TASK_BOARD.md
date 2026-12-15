@@ -24,19 +24,19 @@ This file is the detailed task register. Update task status in this file or in t
 
 - **Owner:** Yasin (implementation); Amin (integration review)
 - **Priority:** P0
-- **Status:** In Progress
+- **Status:** Done
 - **Dependencies:** Repository visitor API
 - **Deliverable:** A concrete implementation and a public construction mechanism.
 - **Acceptance criteria:**
-  - [ ] The dispatcher can receive a concrete SortingService.
-  - [ ] No Repository private internals are accessed.
+  - [x] The dispatcher can receive a concrete SortingService.
+  - [x] No Repository private internals are accessed.
   - [x] Required sort orders and algorithms are documented.
 
 ### X3 — Agree undo operation scope and record format
 
 - **Owner:** Both
 - **Priority:** P0
-- **Status:** Todo
+- **Status:** Blocked — jointly deferred until Undo behavior is designed
 - **Dependencies:** Existing UndoRecord and command behavior
 - **Deliverable:** A defined set of reversible operations and sufficient prior-state data.
 - **Acceptance criteria:**
@@ -154,15 +154,15 @@ This file is the detailed task register. Update task status in this file or in t
 
 - **Owner:** Amin
 - **Priority:** P0
-- **Status:** Review
+- **Status:** Done
 - **Files:** `Makefile`, new CLI/integration tests
-- **Dependencies:** A7 and all required service implementations
-- **Deliverable:** Fully linked executable and command-level tests.
+- **Dependencies:** A7 and required service implementations except explicitly deferred Undo
+- **Deliverable:** Fully linked executable and command-level tests for the agreed non-Undo scope.
 - **Acceptance criteria:**
   - [x] minigit target links every required implementation file.
   - [x] A clean build succeeds.
   - [x] Tests launch commands against temporary repositories.
-  - [ ] The run target's documented behavior matches what it actually runs.
+  - [x] The run target's documented behavior matches what it actually runs.
 
 ## Track B — Yasin: staging, stash, undo and sorting
 
@@ -231,10 +231,10 @@ This file is the detailed task register. Update task status in this file or in t
 
 - **Owner:** Yasin Saeedi
 - **Priority:** P0
-- **Status:** Todo
+- **Status:** Blocked — Undo scope and inverses are explicitly deferred
 - **Files:** stash manager and undo tests
 - **Dependencies:** X3
-- **Deliverable:** Undo stack and record serialization for the agreed supported operation set.
+- **Deliverable:** Agreed Undo inverses and CLI wiring; the Undo record data structure and serialization already exist.
 - **Acceptance criteria:**
   - [ ] Each supported operation has a tested inverse.
   - [ ] Records contain sufficient previous state.
@@ -246,7 +246,7 @@ This file is the detailed task register. Update task status in this file or in t
 
 - **Owner:** Yasin Saeedi
 - **Priority:** P0
-- **Status:** Todo
+- **Status:** Done
 - **Files:** `src/sorting/sorting_service.cpp`, `include/minigit/sorting/sorting_service.hpp`, sorting service tests
 - **Dependencies:** Repository visitor API, X2
 - **Deliverable:** Concrete service using the existing custom sorting algorithms.
@@ -264,39 +264,39 @@ This file is the detailed task register. Update task status in this file or in t
 
 - **Owner:** Amin (integrator); Yasin (reviewer/contributor)
 - **Priority:** P0
-- **Status:** In Progress
+- **Status:** Done
 - **Dependencies:** Completed independent tasks as they become available
 - **Deliverable:** Continuously buildable integration branch.
 - **Acceptance criteria:**
-  - [ ] First completed modules are integrated early.
-  - [ ] No unresolved interface mismatch remains.
-  - [ ] Each merge is followed by relevant tests.
+  - [x] First completed modules are integrated early.
+  - [x] No unresolved interface mismatch remains outside deferred Undo semantics.
+  - [x] Each merge is followed by relevant tests.
 
 ### I2 — End-to-end regression suite
 
 - **Owner:** Both
 - **Priority:** P0
-- **Status:** In Progress
-- **Dependencies:** A8 and B1–B6
+- **Status:** In Progress — Undo remains deferred
+- **Dependencies:** A8, B1–B4 and B6; B5 remains blocked by X3
 - **Deliverable:** Tests for the required user workflows.
 - **Acceptance criteria:**
-  - [ ] init → add → status → commit works.
-  - [ ] Restart reloads repository and staging state.
-  - [ ] Checkout restores committed file contents.
-  - [ ] Sorted commands produce required ordering.
-  - [ ] Stash/pop restores working and staging state.
+  - [x] init → add → status → commit works.
+  - [x] Restart reloads repository and staging state.
+  - [x] Checkout restores committed file contents.
+  - [x] Sorted commands produce required ordering.
+  - [x] Stash/pop restores working and staging state.
   - [ ] Supported undo operations reverse their effects.
 
 ### I3 — Documentation and submission
 
 - **Owner:** Both
 - **Priority:** P0
-- **Status:** Todo
+- **Status:** In Progress — documentation updated; team delivery tasks remain
 - **Dependencies:** I2
 - **Deliverable:** Accurate README, technical notes and submission ZIP.
 - **Acceptance criteria:**
-  - [ ] Build and usage instructions are tested.
-  - [ ] Data structures and algorithms are explained.
+  - [x] Build and usage instructions are tested.
+  - [x] Data structures and algorithms are explained.
   - [ ] ZIP includes required source and documentation.
   - [ ] Both members rehearse the oral defence.
 

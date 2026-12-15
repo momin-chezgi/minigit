@@ -4,9 +4,9 @@ STACK_INC  = src/stash/detail
 COMMON_INC = test
 RM        = del /F /Q
 
-.PHONY: all test_stack test_queue test_sort test_commit_repository test_staging_area test_stash_manager header-check module-check run clean
+.PHONY: all test_stack test_queue test_sort test_commit_repository test_staging_area test_stash_manager test_sorting_service test_cli header-check module-check run clean
 
-all: test_stack test_queue test_sort test_commit_repository test_staging_area test_stash_manager header-check module-check minigit
+all: test_stack test_queue test_sort test_commit_repository test_staging_area test_stash_manager test_sorting_service test_cli header-check module-check minigit
 
 test_stack: test/test_stack.cpp $(STACK_INC)/stack.hpp test/common.hpp
 	$(CXX) $(CXXFLAGS) -I$(STACK_INC) -I$(COMMON_INC) $< -o $@
@@ -25,6 +25,9 @@ test_staging_area: test/test_staging_area.cpp src/staging/staging_area.cpp src/m
 
 test_stash_manager: test/test_stash_manager.cpp src/stash/stash_manager.cpp src/staging/staging_area.cpp test/common.hpp src/stash/detail/stack.hpp src/staging/detail/queue.hpp
 	$(CXX) $(CXXFLAGS) -I$(COMMON_INC) test/test_stash_manager.cpp src/stash/stash_manager.cpp src/staging/staging_area.cpp -o $@
+
+test_sorting_service: test/test_sorting_service.cpp src/sorting/sorting_service.cpp src/cli/command_dispatcher.cpp src/staging/staging_area.cpp src/stash/stash_manager.cpp src/model/commit.cpp src/model/branch.cpp src/repository/repository.cpp src/repository/detail/repository_storage.cpp src/repository/detail/fnv1a.cpp test/common.hpp src/sorting/detail/sorting_helpers.hpp src/sorting/detail/insertion_sort.hpp src/sorting/detail/merge_sort.hpp src/sorting/detail/radix_sort.hpp
+	$(CXX) $(CXXFLAGS) -I$(COMMON_INC) test/test_sorting_service.cpp src/sorting/sorting_service.cpp src/cli/command_dispatcher.cpp src/staging/staging_area.cpp src/stash/stash_manager.cpp src/model/commit.cpp src/model/branch.cpp src/repository/repository.cpp src/repository/detail/repository_storage.cpp src/repository/detail/fnv1a.cpp -o $@
 
 test_cli: test/test_cli.cpp src/cli/command_dispatcher.cpp src/model/commit.cpp src/model/branch.cpp src/repository/repository.cpp src/repository/detail/repository_storage.cpp src/repository/detail/fnv1a.cpp src/staging/staging_area.cpp src/stash/stash_manager.cpp src/sorting/sorting_service.cpp test/common.hpp
 	$(CXX) $(CXXFLAGS) -I$(COMMON_INC) test/test_cli.cpp src/cli/command_dispatcher.cpp src/model/commit.cpp src/model/branch.cpp src/repository/repository.cpp src/repository/detail/repository_storage.cpp src/repository/detail/fnv1a.cpp src/staging/staging_area.cpp src/stash/stash_manager.cpp src/sorting/sorting_service.cpp -o $@
@@ -54,6 +57,8 @@ run: all
 	./test_commit_repository
 	./test_staging_area
 	./test_stash_manager
+	./test_sorting_service
+	./test_cli
 
 clean:
-	$(RM) test_stack.exe test_queue.exe test_sort.exe test_commit_repository.exe test_staging_area.exe test_stash_manager.exe minigit.exe 2>NUL || ver >NUL
+	$(RM) test_stack.exe test_queue.exe test_sort.exe test_commit_repository.exe test_staging_area.exe test_stash_manager.exe test_sorting_service.exe test_cli.exe minigit.exe 2>NUL || ver >NUL

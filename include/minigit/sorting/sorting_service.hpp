@@ -1,9 +1,11 @@
 #pragma once
 
+#include "minigit/model/branch.hpp"
 #include "minigit/model/commit.hpp"
 #include "minigit/model/branch.hpp"
 
 #include <functional>
+#include <memory>
 
 namespace minigit {
 
@@ -44,7 +46,9 @@ public:
      */
     virtual void for_each_file_size_sorted(
         const Repository& repository, const FileVisitor& visitor) const = 0;
-
 };
+
+/** @brief Construct the default SortingService backed by project sorting algorithms. */
+std::unique_ptr<SortingService> make_sorting_service();
 
 } // namespace minigit

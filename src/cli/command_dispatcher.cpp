@@ -116,19 +116,26 @@ int CommandDispatcher::run(int argc, const char* const argv[],
         }
 
         if (command == "branch") {
-            if (argc != 2) {
-                error << "usage: minigit branch\n";
-                return 1;
+            if (argc == 2) {
+                services_.sorting.for_each_branch_sorted(
+                    services_.repository,
+                    [&](const BranchInfo& branch) {
+                        output << (branch.name == services_.repository.current_branch()
+                                       ? "* "
+                                       : "  ")
+                               << branch.name << "\n";
+                    });
+                return 0;
             }
-            services_.sorting.for_each_branch_sorted(
-                services_.repository,
-                [&](const BranchInfo& branch) {
-                    output << (branch.name == services_.repository.current_branch()
-                                   ? "* "
-                                   : "  ")
-                           << branch.name << "\n";
-                });
-            return 0;
+            if (argc == 4 && std::string(argv[2]) == "-c") {
+                services_.repository.create_branch(argv[3]);
+                services_.repository.save();
+                output << "Created branch " << argv[3] << "\n";
+                return 0;
+            }
+            error << "usage: minigit branch\n"
+                     "       minigit branch -c [branchname]\n";
+            return 1;
         }
 
         if (command == "log") {

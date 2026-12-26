@@ -167,8 +167,37 @@ void test_branch_creation_creates_independent_persisted_branch() {
     const CommitId second_tip = repo.current_tip();
     expect(second_tip != first_tip, "main should advance to a new commit");
 
+    code = run_cmd(dispatcher, {"branch", "-s", "feature"}, out, err);
+    expect(code == 0, "branch switch should succeed: " + err);
+    expect(out == "Switched to branch feature\n", "branch switch output");
+    expect(repo.current_branch() == "feature" &&
+               repo.current_tip() == first_tip,
+           "switching via CLI should activate feature at its fork tip");
+
+    code = run_cmd(dispatcher, {"branch"}, out, err);
+    expect(code == 0 && out == "* feature\n  main\n",
+           "branch listing should mark feature active after switch");
+
+    code = run_cmd(dispatcher, {"switch", "missing"}, out, err);
+    expect(code != 0, "switching to a missing branch should fail");
+    expect(repo.current_branch() == "feature",
+           "failed switch should not change the active branch");
+
+    code = run_cmd(dispatcher, {"switch", "main"}, out, err);
+    expect(code == 0 && out == "Switched to branch main\n",
+           "switch command should return to main");
+    expect(repo.current_tip() == second_tip,
+           "switching back to main should restore its independent tip");
+
+    // Leave feature active so reload below also proves active-branch persistence.
+    expect(run_cmd(dispatcher, {"branch", "-s", "feature"}, out, err) == 0,
+           "switch back to feature should succeed: " + err);
+
     {
         Repository reloaded(dir.path());
+        expect(reloaded.current_branch() == "feature" &&
+                   reloaded.current_tip() == first_tip,
+               "active branch should persist after restart");
         CommitId main_tip;
         CommitId feature_tip;
         reloaded.for_each_branch([&](const BranchInfo& branch) {

@@ -51,30 +51,42 @@ auto path_is_within(const std::filesystem::path& root,
     return true;
 }
 
-struct BranchNode {
-    Branch value;
-    BranchNode* next = nullptr;
-    explicit BranchNode(Branch branch) : value(std::move(branch)) {}
-};
-
-void destroy_branches(BranchNode* node) noexcept {
-    while (node) { auto* old = node; node = node->next; delete old; }
-}
 } // namespace
 
 struct Repository::Impl {
     std::filesystem::path root;
     CommitHistory history;
-    BranchNode* branches = nullptr;
-    BranchNode* active = nullptr;
+    repository_detail::ValueList<Branch> branches;
+    Branch* active = nullptr;
     repository_detail::ValueList<repository_detail::StoredCommit> commits;
     std::uint64_t next_commit_number = 1;
 
     explicit Impl(std::filesystem::path path,
                   repository_detail::RepositoryState persisted);
     [[nodiscard]] auto find_commit(const CommitId& id) const -> const repository_detail::StoredCommit*;
-    ~Impl() { destroy_branches(branches); }
+    auto find_branch(const BranchName& name) -> Branch*;
+    [[nodiscard]] auto find_branch(const BranchName& name) const -> const Branch*;
+    void append_branch(Branch branch);
+    ~Impl() = default;
 };
+
+auto Repository::Impl::find_branch(const BranchName& name) -> Branch* {
+    for (auto& branch : branches)
+        if (branch.name() == name) return &branch;
+    return nullptr;
+}
+
+auto Repository::Impl::find_branch(const BranchName& name) const -> const Branch* {
+    for (const auto& branch : branches)
+        if (branch.name() == name) return &branch;
+    return nullptr;
+}
+
+void Repository::Impl::append_branch(Branch branch) {
+    if (!branch.tip_id().empty() && !find_commit(branch.tip_id()))
+        throw std::invalid_argument("branch tip does not exist");
+    branches.push_back(std::move(branch));
+}
 
 class SnapshotRange final : public FileRecordRange {
 public:
@@ -103,16 +115,12 @@ Repository::Impl::Impl(std::filesystem::path path,
             stored.info.id);
     }
 
-    BranchNode** tail = &branches;
-    for (const auto& branch : persisted.branches) {
-        auto node = std::make_unique<BranchNode>(
-            Branch(branch.name, branch.tip_id));
-        *tail = node.release();
-        tail = &(*tail)->next;
-    }
-    for (auto* branch = branches; branch; branch = branch->next) {
-        if (branch->value.name() == persisted.active_branch) {
-            active = branch;
+    for (const auto& branch : persisted.branches)
+        append_branch(Branch(branch.name, branch.tip_id));
+
+    for (auto& branch : branches) {
+        if (branch.name() == persisted.active_branch) {
+            active = &branch;
             break;
         }
     }
@@ -199,27 +207,27 @@ auto Repository::is_initialized(
 auto Repository::current_branch() -> const BranchName {
     if (!impl_ || !impl_->active)
         throw std::logic_error("repository has no active branch");
-    return impl_->active->value.name();
+    return impl_->active->name();
 }
 
 auto Repository::current_tip() -> const CommitId {
     if (!impl_ || !impl_->active)
         throw std::logic_error("repository has no active branch");
-    return impl_->active->value.tip_id();
+    return impl_->active->tip_id();
 }
 
 void Repository::for_each_branch(const BranchVisitor& visitor) const {
     if (!visitor) throw std::invalid_argument("branch visitor must not be empty");
     if (!impl_) return;
-    for (auto* branch = impl_->branches; branch; branch = branch->next)
-        visitor(BranchInfo{branch->value.name(), branch->value.tip_id()});
+    for (const auto& branch : impl_->branches)
+        visitor(BranchInfo{branch.name(), branch.tip_id()});
 }
 
 void Repository::for_each_commit(const CommitVisitor& visitor) const {
     if (!visitor) throw std::invalid_argument("commit visitor must not be empty");
-    if (!impl_ || !impl_->active || impl_->active->value.tip_id().empty()) return;
+    if (!impl_ || !impl_->active || impl_->active->tip_id().empty()) return;
     impl_->history.for_each_parent(
-        impl_->active->value.tip_id(),
+        impl_->active->tip_id(),
         [&](const CommitInfo& commit) -> bool{
             visitor(commit);
             return true;
@@ -228,8 +236,8 @@ void Repository::for_each_commit(const CommitVisitor& visitor) const {
 
 void Repository::for_each_tracked_file(const FileVisitor& visitor) const {
     if (!visitor) throw std::invalid_argument("file visitor must not be empty");
-    if (!impl_ || !impl_->active || impl_->active->value.tip_id().empty()) return;
-    impl_->history.for_each_file(impl_->active->value.tip_id(), visitor);
+    if (!impl_ || !impl_->active || impl_->active->tip_id().empty()) return;
+    impl_->history.for_each_file(impl_->active->tip_id(), visitor);
 }
 
 auto Repository::commit_staged (
@@ -247,7 +255,7 @@ auto Repository::commit_staged (
         std::numeric_limits<std::uint64_t>::max())
         throw std::runtime_error("commit ID counter exhausted");
 
-    const CommitId parent_id = impl_->active->value.tip_id();
+    const CommitId parent_id = impl_->active->tip_id();
     const repository_detail::StoredCommit* parent =
         impl_->find_commit(parent_id);
     if (!parent_id.empty() && !parent)
@@ -321,32 +329,25 @@ auto Repository::commit_staged (
         impl_->commits.pop_back();
         throw;
     }
-    impl_->active->value.set_tip(prepared.info.id);
+    impl_->active->set_tip(prepared.info.id);
     ++impl_->next_commit_number;
-    return impl_->active->value.tip_id();
+    return impl_->active->tip_id();
 }
 
 void Repository::create_branch(const BranchName& name) {
-    if (!impl_) throw std::logic_error("repository is moved from");
-    Branch validated(name, impl_->active->value.tip_id());
-    for (auto* branch = impl_->branches; branch; branch = branch->next)
-        if (branch->value.name() == name)
-            throw std::runtime_error("branch name is already in use");
-
-    auto branch = std::make_unique<BranchNode>(std::move(validated));
-    BranchNode** insertion = &impl_->branches;
-    while (*insertion)
-        insertion = &(*insertion)->next;
-    *insertion = branch.release();
+    if (!impl_ || !impl_->active)
+        throw std::logic_error("repository has no active branch");
+    Branch branch(name, impl_->active->tip_id());
+    if (impl_->find_branch(branch.name()))
+        throw std::runtime_error("branch name is already in use");
+    impl_->append_branch(std::move(branch));
 }
 
 void Repository::switch_branch(const BranchName& name) {
     if (!impl_) throw std::logic_error("repository is moved from");
-    for (auto* branch = impl_->branches; branch; branch = branch->next) {
-        if (branch->value.name() == name) {
-            impl_->active = branch;
-            return;
-        }
+    if (auto* branch = impl_->find_branch(name)) {
+        impl_->active = branch;
+        return;
     }
     throw std::out_of_range("branch does not exist: " + name);
 }
@@ -357,7 +358,7 @@ void Repository::checkout(const CommitId& target_id) {
     if (!target)
         throw std::out_of_range("commit does not exist: " + target_id);
 
-    const CommitId old_tip = impl_->active->value.tip_id();
+    const CommitId old_tip = impl_->active->tip_id();
     const auto* current = impl_->find_commit(old_tip);
 
     std::error_code root_error;
@@ -508,10 +509,10 @@ void Repository::checkout(const CommitId& target_id) {
                     remove_error);
         }
 
-        impl_->active->value.set_tip(target_id);
+        impl_->active->set_tip(target_id);
         save();
     } catch (...) {
-        impl_->active->value.set_tip(old_tip);
+        impl_->active->set_tip(old_tip);
         std::exception_ptr rollback_error;
         try {
             for (const auto& backup : plan.backups) {
@@ -551,11 +552,10 @@ void Repository::save() {
     if (!impl_) throw std::logic_error("repository is moved from");
     repository_detail::RepositoryState state;
     state.commits = impl_->commits;
-    state.active_branch = impl_->active->value.name();
+    state.active_branch = impl_->active->name();
     state.next_commit_number = impl_->next_commit_number;
-    for (auto* branch = impl_->branches; branch; branch = branch->next)
-        state.branches.push_back(
-            {branch->value.name(), branch->value.tip_id()});
+    for (const auto& branch : impl_->branches)
+        state.branches.push_back({branch.name(), branch.tip_id()});
     repository_detail::save(impl_->root / ".minigit", state);
 }
 

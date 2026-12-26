@@ -125,6 +125,70 @@ void test_stash_pop_and_undo_blocker() {
     expect(err.find("Track B") != std::string::npos, "undo error should mention Track B dependency");
 }
 
+void test_branch_creation_creates_independent_persisted_branch() {
+    TempDir dir("branch_create");
+    expect(Repository::init(dir.path()), "init");
+    dir.write_file("a.txt", "one");
+
+    Repository repo(dir.path());
+    StagingArea staging(dir.path());
+    StashManager stash;
+    auto sorting = make_sorting_service();
+    CommandDispatcher dispatcher({repo, staging, stash, *sorting});
+    std::string out, err;
+
+    expect(run_cmd(dispatcher, {"add", "a.txt"}, out, err) == 0,
+           "add should succeed: " + err);
+    expect(run_cmd(dispatcher, {"commit", "-m", "first"}, out, err) == 0,
+           "first commit should succeed: " + err);
+    const CommitId first_tip = repo.current_tip();
+    expect(!first_tip.empty(), "first commit should advance main");
+
+    int code = run_cmd(dispatcher, {"branch", "-c", "feature"}, out, err);
+    expect(code == 0, "branch creation should succeed: " + err);
+    expect(err.empty(), "branch creation should not write stderr");
+    expect(out.find("feature") != std::string::npos,
+           "branch creation should name the created branch");
+
+    code = run_cmd(dispatcher, {"branch"}, out, err);
+    expect(code == 0 && out == "  feature\n* main\n",
+           "created branch should be listed in sorted order");
+
+    code = run_cmd(dispatcher, {"branch", "-c", "feature"}, out, err);
+    expect(code != 0, "duplicate branch creation should fail");
+    code = run_cmd(dispatcher, {"branch", "-c", "bad/name"}, out, err);
+    expect(code != 0, "invalid branch creation should fail");
+
+    dir.write_file("a.txt", "two");
+    expect(run_cmd(dispatcher, {"add", "a.txt"}, out, err) == 0,
+           "add updated file should succeed: " + err);
+    expect(run_cmd(dispatcher, {"commit", "-m", "second"}, out, err) == 0,
+           "second commit should succeed: " + err);
+    const CommitId second_tip = repo.current_tip();
+    expect(second_tip != first_tip, "main should advance to a new commit");
+
+    {
+        Repository reloaded(dir.path());
+        CommitId main_tip;
+        CommitId feature_tip;
+        reloaded.for_each_branch([&](const BranchInfo& branch) {
+            if (branch.name == "main") main_tip = branch.tip_id;
+            if (branch.name == "feature") feature_tip = branch.tip_id;
+        });
+        expect(main_tip == second_tip, "main tip should persist after restart");
+        expect(feature_tip == first_tip,
+               "created branch should persist its original fork tip");
+
+        reloaded.switch_branch("feature");
+        expect(reloaded.current_branch() == "feature" &&
+                   reloaded.current_tip() == first_tip,
+               "switching to the created branch should activate its own tip");
+        reloaded.switch_branch("main");
+        expect(reloaded.current_tip() == second_tip,
+               "main should keep its independent tip");
+    }
+}
+
 void test_sorting_commands_on_empty_repository() {
     TempDir dir("sort");
     expect(Repository::init(dir.path()), "init");
@@ -155,6 +219,7 @@ int main() {
         test_uninitialized_rejected();
         test_add_status_commit_checkout_flow();
         test_stash_pop_and_undo_blocker();
+        test_branch_creation_creates_independent_persisted_branch();
         test_sorting_commands_on_empty_repository();
         std::cout << "All CLI tests passed.\n";
         return 0;

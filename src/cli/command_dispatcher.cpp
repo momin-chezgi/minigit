@@ -133,9 +133,27 @@ int CommandDispatcher::run(int argc, const char* const argv[],
                 output << "Created branch " << argv[3] << "\n";
                 return 0;
             }
+            if (argc == 4 && std::string(argv[2]) == "-s") {
+                services_.repository.switch_branch(argv[3]);
+                services_.repository.save();
+                output << "Switched to branch " << argv[3] << "\n";
+                return 0;
+            }
             error << "usage: minigit branch\n"
-                     "       minigit branch -c [branchname]\n";
+                     "       minigit branch -c [branchname]\n"
+                     "       minigit branch -s [branchname]\n";
             return 1;
+        }
+
+        if (command == "switch") {
+            if (argc != 3) {
+                error << "usage: minigit switch [branchname]\n";
+                return 1;
+            }
+            services_.repository.switch_branch(argv[2]);
+            services_.repository.save();
+            output << "Switched to branch " << argv[2] << "\n";
+            return 0;
         }
 
         if (command == "log") {
